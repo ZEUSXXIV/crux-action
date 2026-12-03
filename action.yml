@@ -139,7 +139,13 @@ runs:
         if [ -n "$INPUT_MIGRATIONS" ]; then args+=(--migrations "$INPUT_MIGRATIONS"); fi
         if [ -n "${PR_NUMBER:-}" ]; then args+=(--label "pull request #$PR_NUMBER"); fi
         # SQL Readiness before and after the change, on the same sandbox. It needs the sandbox to build the schema.
-        if [ "$INPUT_SANDBOX" = true ] && [ "$INPUT_READINESS" = true ]; then
+        # Crux before 0.5.7 has no readiness options; with a pinned older version the check runs without it.
+        readiness_supported=false
+        if "$CRUX_BIN" --help 2>/dev/null | grep -q -- '--readiness-fail-on-new'; then readiness_supported=true; fi
+        if [ "$INPUT_READINESS" = true ] && [ "$INPUT_SANDBOX" = true ] && [ "$readiness_supported" = false ]; then
+          echo "::notice title=Crux::SQL Readiness needs Crux 0.5.7 or later; this check runs without it."
+        fi
+        if [ "$INPUT_SANDBOX" = true ] && [ "$INPUT_READINESS" = true ] && [ "$readiness_supported" = true ]; then
           args+=(--readiness)
           if [ -n "$INPUT_READINESS_FAIL_ON_NEW" ] && [ "$INPUT_READINESS_FAIL_ON_NEW" != never ]; then args+=(--readiness-fail-on-new "$INPUT_READINESS_FAIL_ON_NEW"); fi
           if [ -n "$INPUT_READINESS_MAX_DROP" ]; then args+=(--readiness-max-drop "$INPUT_READINESS_MAX_DROP"); fi
