@@ -21,6 +21,18 @@ inputs:
   sandbox:
     description: Run the change's new scripts in a throwaway SQL Server, not just read them. Set to false for a read-only check.
     default: 'true'
+  readiness:
+    description: Measure what the change does to SQL Readiness (how ready the schema is for text-to-SQL) and report it in the comment. Needs the sandbox.
+    default: 'true'
+  readiness-fail-on-new:
+    description: Fail the check on a new SQL Readiness finding at `critical`, `major` or `minor` or worse; `never` (the default) only reports.
+    default: never
+  readiness-max-drop:
+    description: Fail the check when the SQL Readiness score falls by more than this many points. Empty for no limit.
+    default: ''
+  readiness-min-score:
+    description: Fail the check when the SQL Readiness score after the change is below this (0-100). Empty for no floor.
+    default: ''
   version:
     description: The Crux version to use, such as 0.5.3, or latest.
     default: latest
@@ -101,6 +113,11 @@ runs:
         INPUT_BASE: ${{ inputs.base }}
         INPUT_MIGRATIONS: ${{ inputs.migrations }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SANDBOX: ${{ inputs.sandbox }}
+        INPUT_READINESS: ${{ inputs.readiness }}
+        INPUT_READINESS_FAIL_ON_NEW: ${{ inputs.readiness-fail-on-new }}
+        INPUT_READINESS_MAX_DROP: ${{ inputs.readiness-max-drop }}
+        INPUT_READINESS_MIN_SCORE: ${{ inputs.readiness-min-score }}
         EVENT_BEFORE: ${{ github.event.before }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
@@ -121,6 +138,13 @@ runs:
               --out "$RUNNER_TEMP/crux-check.md" --summary "$GITHUB_STEP_SUMMARY" --annotations github)
         if [ -n "$INPUT_MIGRATIONS" ]; then args+=(--migrations "$INPUT_MIGRATIONS"); fi
         if [ -n "${PR_NUMBER:-}" ]; then args+=(--label "pull request #$PR_NUMBER"); fi
+        # SQL Readiness before and after the change, on the same sandbox. It needs the sandbox to build the schema.
+        if [ "$INPUT_SANDBOX" = true ] && [ "$INPUT_READINESS" = true ]; then
+          args+=(--readiness)
+          if [ -n "$INPUT_READINESS_FAIL_ON_NEW" ] && [ "$INPUT_READINESS_FAIL_ON_NEW" != never ]; then args+=(--readiness-fail-on-new "$INPUT_READINESS_FAIL_ON_NEW"); fi
+          if [ -n "$INPUT_READINESS_MAX_DROP" ]; then args+=(--readiness-max-drop "$INPUT_READINESS_MAX_DROP"); fi
+          if [ -n "$INPUT_READINESS_MIN_SCORE" ]; then args+=(--readiness-min-score "$INPUT_READINESS_MIN_SCORE"); fi
+        fi
         "$CRUX_BIN" "${args[@]}"
         code=$?
         echo "report=$RUNNER_TEMP/crux-check.md" >> "$GITHUB_OUTPUT"

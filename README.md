@@ -44,6 +44,43 @@ jobs:
 
 To stop a breaking migration from being merged, make the **Crux / migrations** check required in the branch's protection rules.
 
+## SQL Readiness
+
+The comment also says what the pull request does to **SQL Readiness**: how ready the schema is for a model to write SQL
+against it (relationships declared, clear names, descriptions, sensible types). Crux scores the sandbox before and after
+the pull request's scripts and reports:
+
+- the score before and after, such as **84 → 81 (−3)**;
+- each finding the change adds, with its fix, also marked beside the script line that names the column;
+- the findings it resolves.
+
+It measures the change, not the whole database, so an old schema doesn't fail every pull request. By default it only
+reports. To fail the check, set one or more gates:
+
+```yaml
+      - uses: ZEUSXXIV/crux-action@v1
+        with:
+          readiness-fail-on-new: major   # a new finding at major or worse fails the check
+          readiness-max-drop: 2          # the score may not fall by more than 2 points
+          readiness-min-score: 70        # the score after the change may not be below 70
+```
+
+The sandbox has the schema but no rows, so checks that need data (junk values, coded values, big tables with no index)
+are left out here. For those, scan a real database on a schedule, with the connection in a secret, usually on a
+self-hosted runner that can reach it:
+
+```yaml
+on:
+  schedule: [{ cron: "0 3 * * 1" }]   # Mondays at 03:00
+jobs:
+  readiness:
+    runs-on: [self-hosted]
+    steps:
+      - run: crux readiness --sampling --min-score 70 --out readiness.html --summary "$GITHUB_STEP_SUMMARY"
+        env:
+          CRUX_CONNECTION: ${{ secrets.STAGING_DATABASE }}
+```
+
 ## Inputs
 
 | Input | Default | |
@@ -53,7 +90,11 @@ To stop a breaking migration from being merged, make the **Crux / migrations** c
 | `fail-on` | `error` | Fail the check on `error`, `warning`, or `never`. |
 | `comment` | `true` | Comment on the pull request, updating the same comment on each push. |
 | `sandbox` | `true` | Run the new scripts in a throwaway SQL Server. `false` only reads them. |
-| `version` | `latest` | The Crux version to use, such as `0.5.3`. |
+| `readiness` | `true` | Also report what the change does to SQL Readiness (how ready the schema is for text-to-SQL): the score before and after, and the findings it adds and resolves. |
+| `readiness-fail-on-new` | `never` | Fail on a new readiness finding at `critical`, `major` or `minor` or worse. |
+| `readiness-max-drop` | (off) | Fail when the readiness score falls by more than this many points. |
+| `readiness-min-score` | (off) | Fail when the readiness score after the change is below this. |
+| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 
 It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux container.
