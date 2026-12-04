@@ -33,6 +33,18 @@ inputs:
   readiness-min-score:
     description: Fail the check when the SQL Readiness score after the change is below this (0-100). Empty for no floor.
     default: ''
+  seed:
+    description: Seed data, a folder of .sql files of rows loaded into the sandbox after the base's migrations, so the change's scripts run against data. Found automatically (a seed, seeds or test-data folder beside the migrations) when left empty; none for no seed data. Needs Crux 0.6.0.
+    default: ''
+  tests:
+    description: Database tests, a folder of .sql files that each pass when they return no rows, run in the sandbox before and after the change; tSQLt test classes there are run by tSQLt. Found automatically (a tests folder beside the migrations) when left empty; none for no tests. Needs Crux 0.6.0.
+    default: ''
+  tests-fail-on:
+    description: Fail the check on `new` failing tests (the default; tests the change breaks and new tests that fail), `any` failing test, or `never`.
+    default: new
+  tsqlt-version:
+    description: The tSQLt release to download and install in the sandbox when a test file makes a tSQLt test class and the repository carries no tSQLt.class.sql of its own. none to never download it.
+    default: 1.0.8083.3529
   version:
     description: The Crux version to use, such as 0.5.3, or latest.
     default: latest
@@ -106,10 +118,39 @@ runs:
         sleep 5
         echo "CRUX_SANDBOX=Server=localhost,1433;User Id=sa;Password=$password;TrustServerCertificate=true;Initial Catalog=crux_sandbox_ci;Connect Timeout=30" >> "$GITHUB_ENV"
 
+    - name: Get tSQLt
+      if: inputs.sandbox == 'true' && inputs.tests != 'none' && inputs.tsqlt-version != 'none'
+      shell: bash
+      env:
+        TSQLT_VERSION: ${{ inputs.tsqlt-version }}
+      run: |
+        set -euo pipefail
+        # Only when a test file makes a tSQLt test class and the repository has no copy of tSQLt for Crux to find.
+        if ! git grep -qiE 'tsqlt[[:space:]]*\.[[:space:]]*newtestclass' -- '*.sql' 2>/dev/null; then exit 0; fi
+        if git ls-files | grep -qi '\(^\|/\)tsqlt\.class\.sql$'; then echo "Using the repository's own tSQLt."; exit 0; fi
+        if ! "$CRUX_BIN" --help 2>/dev/null | grep -q -- '--tsqlt'; then
+          echo "::notice title=Crux::tSQLt tests need Crux 0.6.0 or later; this check runs without them."; exit 0
+        fi
+        # Each release pinned by the SHA-256 of its zip; the download must match it.
+        case "${TSQLT_VERSION#V}" in
+          1.0.8083.3529) sha=af841f357dd9189f8b197c34c5014fe0dbabd3be34b024ed46967dafe13d4f50 ;;
+          *) echo "::error title=Crux::tSQLt $TSQLT_VERSION is not one this action knows the hash of. Use 1.0.8083.3529, or commit tSQLt's tSQLt.class.sql and PrepareServer.sql to the repository."; exit 1 ;;
+        esac
+        zip="$RUNNER_TEMP/tsqlt.zip"
+        curl -fsSL --retry 3 -o "$zip" "https://tsqlt.org/wp-content/uploads/dlm_uploads/2015/07/tSQLt_V${TSQLT_VERSION#V}.zip"
+        echo "$sha  $zip" | sha256sum -c -
+        # The zip's paths use backslashes, which unzip warns about with exit code 1.
+        unzip -o -q "$zip" -d "$RUNNER_TEMP/tsqlt" || [ $? -eq 1 ]
+        test -f "$RUNNER_TEMP/tsqlt/tSQLt.class.sql"
+        echo "CRUX_TSQLT=$RUNNER_TEMP/tsqlt" >> "$GITHUB_ENV"
+
     - name: Check the migrations
       id: check
       shell: bash
       env:
+        INPUT_SEED: ${{ inputs.seed }}
+        INPUT_TESTS: ${{ inputs.tests }}
+        INPUT_TESTS_FAIL_ON: ${{ inputs.tests-fail-on }}
         INPUT_BASE: ${{ inputs.base }}
         INPUT_MIGRATIONS: ${{ inputs.migrations }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
@@ -150,6 +191,16 @@ runs:
           if [ -n "$INPUT_READINESS_FAIL_ON_NEW" ] && [ "$INPUT_READINESS_FAIL_ON_NEW" != never ]; then args+=(--readiness-fail-on-new "$INPUT_READINESS_FAIL_ON_NEW"); fi
           if [ -n "$INPUT_READINESS_MAX_DROP" ]; then args+=(--readiness-max-drop "$INPUT_READINESS_MAX_DROP"); fi
           if [ -n "$INPUT_READINESS_MIN_SCORE" ]; then args+=(--readiness-min-score "$INPUT_READINESS_MIN_SCORE"); fi
+        fi
+        # Seed data and database tests (Crux 0.6.0 and later), run in the sandbox. CRUX_TSQLT, when set, comes from Get tSQLt.
+        if "$CRUX_BIN" --help 2>/dev/null | grep -q -- '--tests-fail-on'; then
+          if [ "$INPUT_SANDBOX" = true ]; then
+            if [ -n "$INPUT_SEED" ]; then args+=(--seed "$INPUT_SEED"); fi
+            if [ -n "$INPUT_TESTS" ]; then args+=(--tests "$INPUT_TESTS"); fi
+            if [ -n "$INPUT_TESTS_FAIL_ON" ]; then args+=(--tests-fail-on "$INPUT_TESTS_FAIL_ON"); fi
+          fi
+        elif [ -n "$INPUT_SEED$INPUT_TESTS" ] || [ "$INPUT_TESTS_FAIL_ON" != new ]; then
+          echo "::notice title=Crux::Seed data and database tests need Crux 0.6.0 or later; this check runs without them."
         fi
         "$CRUX_BIN" "${args[@]}"
         code=$?

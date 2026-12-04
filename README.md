@@ -81,6 +81,37 @@ jobs:
           CRUX_CONNECTION: ${{ secrets.STAGING_DATABASE }}
 ```
 
+## Seed data and database tests
+
+The sandbox starts empty, so a script that only fails on real rows (converting a text column that holds `'N/A'` to `INT`, a unique index over duplicates) passes. Two folders beside your migrations change that. Both need Crux 0.6.0 or later.
+
+**Seed data**: `db/seed/*.sql` (or `seeds`, `test-data`), run in name order after the base branch's migrations. Hand-written, representative rows; never a copy of production.
+
+```sql
+-- db/seed/01_customers.sql
+INSERT INTO dbo.Customers (Id, Name, Phone) VALUES (1, 'Ada', '555-0100'), (2, 'Grace', 'N/A');
+```
+
+**Database tests**: `db/tests/*.sql`. Each file is a test that passes when it returns no rows and raises no error. It runs in a transaction that is always rolled back, on the base branch and again after the change, so the check fails only on tests this change breaks, and on new tests that fail.
+
+```sql
+-- db/tests/no_negative_totals.sql
+SELECT Id, Total FROM dbo.Orders WHERE Total < 0;
+```
+
+```sql
+-- db/tests/open_orders_view.sql: every open order shows in the view, and nothing else does
+SELECT o.Id FROM dbo.Orders o WHERE o.Status = 'open' AND NOT EXISTS (SELECT 1 FROM dbo.OpenOrders v WHERE v.Id = o.Id)
+UNION ALL
+SELECT v.Id FROM dbo.OpenOrders v JOIN dbo.Orders o ON o.Id = v.Id WHERE o.Status <> 'open';
+```
+
+**tSQLt**: test classes (files that call `tSQLt.NewTestClass`) in the tests folder are run by tSQLt, by name, in the same before-and-after comparison. If the repository carries tSQLt's `tSQLt.class.sql` (in a `tSQLt` folder beside the migrations, or in the tests folder), that copy is used; otherwise the action downloads the release `tsqlt-version` names from tsqlt.org and checks its SHA-256 first.
+
+The comment gets a **Database tests** section with each failing test and what it found: the first rows it returned, or its error and line. `tests-fail-on: any` also fails on tests that were already failing; `never` only reports.
+
+To run the same tests on your own machine before pushing, `crux test --sandbox "<a SQL Server sign-in that may create databases>"`.
+
 ## Inputs
 
 | Input | Default | |
@@ -94,7 +125,11 @@ jobs:
 | `readiness-fail-on-new` | `never` | Fail on a new readiness finding at `critical`, `major` or `minor` or worse. |
 | `readiness-max-drop` | (off) | Fail when the readiness score falls by more than this many points. |
 | `readiness-min-score` | (off) | Fail when the readiness score after the change is below this. |
-| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later. |
+| `seed` | found automatically | The seed data folder; `none` for none. |
+| `tests` | found automatically | The database tests folder; `none` for none. |
+| `tests-fail-on` | `new` | Fail on `new` failing tests (ones the change breaks, and new ones), `any` failing test, or `never`. |
+| `tsqlt-version` | `1.0.8083.3529` | The tSQLt release to download when tests use tSQLt and the repository has no copy; `none` never downloads it. |
+| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 
 It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux container.
@@ -104,6 +139,7 @@ It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux cont
 - Everything happens on your runner. Your code and scripts are not sent anywhere else, and no model or AI service is used.
 - The SQL Server is created for the job, with a random password, and removed at its end. Your own databases are never touched.
 - Crux runs the scripts as a database user that SQL Server keeps inside the throwaway database, refuses scripts that try to reach outside it, and rolls every run back.
+- The only download besides Crux is tSQLt's release, and only when your tests use tSQLt and the repository has no copy of it; it is checked against a pinned SHA-256.
 - The only thing written to GitHub is the comment, with the token the job already has.
 
 Pull requests from forks get a read-only token, so they get no comment; the report is still in the run's summary, and the check still passes or fails.
