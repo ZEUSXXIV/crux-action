@@ -45,6 +45,9 @@ inputs:
   tsqlt-version:
     description: The tSQLt release to download and install in the sandbox when a test file makes a tSQLt test class and the repository carries no tSQLt.class.sql of its own. none to never download it.
     default: 1.0.8083.3529
+  separate-checks:
+    description: Also show the migrations, SQL Readiness and the database tests as separate checks on the pull request (Crux · migrations, Crux · SQL Readiness, Crux · database tests), each passing or failing on its own, so branch protection can require some and not others. They come from the same run, at no extra cost. Needs checks write permission; without it the job's own check is the only one.
+    default: 'true'
   version:
     description: The Crux version to use, such as 0.5.3, or latest.
     default: latest
@@ -159,6 +162,7 @@ runs:
         INPUT_READINESS_FAIL_ON_NEW: ${{ inputs.readiness-fail-on-new }}
         INPUT_READINESS_MAX_DROP: ${{ inputs.readiness-max-drop }}
         INPUT_READINESS_MIN_SCORE: ${{ inputs.readiness-min-score }}
+        INPUT_SEPARATE_CHECKS: ${{ inputs.separate-checks }}
         EVENT_BEFORE: ${{ github.event.before }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
@@ -178,6 +182,10 @@ runs:
         args=(check --base "$base" --head HEAD --no-github --fail-on "$INPUT_FAIL_ON"
               --out "$RUNNER_TEMP/crux-check.md" --summary "$GITHUB_STEP_SUMMARY" --annotations github)
         if [ -n "$INPUT_MIGRATIONS" ]; then args+=(--migrations "$INPUT_MIGRATIONS"); fi
+        # Each part's result, for Post separate checks (Crux 0.6.0 and later).
+        if [ "$INPUT_SEPARATE_CHECKS" = true ] && "$CRUX_BIN" --help 2>/dev/null | grep -q -- '--checks'; then
+          args+=(--checks "$RUNNER_TEMP/crux-checks.json")
+        fi
         if [ -n "${PR_NUMBER:-}" ]; then args+=(--label "pull request #$PR_NUMBER"); fi
         # SQL Readiness before and after the change, on the same sandbox. It needs the sandbox to build the schema.
         # Crux before 0.5.7 has no readiness options; with a pinned older version the check runs without it.
@@ -236,6 +244,38 @@ runs:
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$body" > /dev/null \
             || echo "::notice title=Crux::Could not comment (a pull request from a fork has no permission, or pull-requests: write is missing). The report is in the run's summary."
         fi
+
+    - name: Post separate checks
+      if: ${{ !cancelled() && inputs.separate-checks == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        # On a pull request, the checks go on its head commit, where GitHub shows them; GITHUB_SHA is the test merge.
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        set -uo pipefail
+        checks="$RUNNER_TEMP/crux-checks.json"
+        [ -f "$checks" ] || exit 0
+        run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        count=$(jq '.checks | length' "$checks")
+        for i in $(seq 0 $((count - 1))); do
+          case "$(jq -r ".checks[$i].name" "$checks")" in
+            migrations) name="Crux · migrations" ;;
+            readiness) name="Crux · SQL Readiness" ;;
+            tests) name="Crux · database tests" ;;
+            *) continue ;;
+          esac
+          summary="$RUNNER_TEMP/crux-check-$i.md"
+          { jq -r ".checks[$i].summary" "$checks"; echo; echo "<sub>From [Crux's run]($run). The pull request's comment has the whole report.</sub>"; } > "$summary"
+          if ! gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" \
+              -f "name=$name" -f "head_sha=$HEAD_SHA" -f status=completed -f "details_url=$run" \
+              -f "conclusion=$(jq -r ".checks[$i].conclusion" "$checks")" \
+              -f "output[title]=$(jq -r ".checks[$i].title" "$checks")" \
+              -F "output[summary]=@$summary" > /dev/null; then
+            echo "::notice title=Crux::Could not add the separate checks (they need checks: write, and a pull request from a fork has no permission). The job's own check has the result."
+            exit 0
+          fi
+        done
 
     - name: Stop SQL Server
       if: always() && inputs.sandbox == 'true'

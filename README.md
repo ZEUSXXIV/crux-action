@@ -31,6 +31,7 @@ on: pull_request
 permissions:
   contents: read
   pull-requests: write   # to comment on the pull request
+  checks: write          # to show the migrations, SQL Readiness and tests as separate checks
 
 jobs:
   migrations:
@@ -43,6 +44,16 @@ jobs:
 ```
 
 To stop a breaking migration from being merged, make the **Crux / migrations** check required in the branch's protection rules.
+
+### Separate checks
+
+Besides the job's own check, which fails when any part fails, the pull request gets one check per part:
+
+- **Crux · migrations**: what reading the scripts and running them in the sandbox found;
+- **Crux · SQL Readiness**: when readiness is on;
+- **Crux · database tests**: when there are tests.
+
+Each passes or fails on its own, with its part of the report as its summary, so you can require some (say the migrations and tests) and keep others advisory (readiness). One that only warns is shown as neutral, which still lets a required check pass. They come from the same run, so they cost no extra runner time. They need `checks: write`; without it, or on a pull request from a fork, only the job's check is there. `separate-checks: false` turns them off.
 
 ## SQL Readiness
 
@@ -129,6 +140,7 @@ To run the same tests on your own machine before pushing, `crux test --sandbox "
 | `tests` | found automatically | The database tests folder; `none` for none. |
 | `tests-fail-on` | `new` | Fail on `new` failing tests (ones the change breaks, and new ones), `any` failing test, or `never`. |
 | `tsqlt-version` | `1.0.8083.3529` | The tSQLt release to download when tests use tSQLt and the repository has no copy; `none` never downloads it. |
+| `separate-checks` | `true` | Also show the migrations, SQL Readiness and the database tests as separate checks. Needs `checks: write`. |
 | `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 
