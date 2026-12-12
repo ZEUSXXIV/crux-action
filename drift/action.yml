@@ -1,0 +1,182 @@
+name: Crux drift check
+description: Compares production with its migrations, on a schedule, and keeps one GitHub issue open while something was changed by hand.
+author: ZEUSXXIV
+branding:
+  icon: database
+  color: orange
+
+inputs:
+  connection:
+    description: A connection string for production with a login that may only read metadata, from a secret, such as secrets.CRUX_PRODUCTION. Crux reads the catalog and the migration history table through it, never rows. Either this or production.
+    default: ''
+  production:
+    description: Instead of a connection, a production snapshot made by crux snapshot. Found automatically (crux-production.json at the top of the repository) when there is no connection.
+    default: ''
+  migrations:
+    description: The migrations folder, relative to the repository. Several can be separated with semicolons. Found automatically when left empty.
+    default: ''
+  issue:
+    description: Open an issue when production has drifted, update it while it stays so, and close it once production matches again.
+    default: 'true'
+  issue-labels:
+    description: Labels for the issue, separated by commas. Each must already exist in the repository.
+    default: ''
+  fail:
+    description: Fail the job when production has drifted, as well as opening the issue.
+    default: 'false'
+  snapshot:
+    description: Also take a fresh production snapshot through the connection and keep it as the run's artifact crux-production, to commit for the pull request check. Needs connection.
+    default: 'false'
+  version:
+    description: The Crux version to use, such as 0.10.0, or latest.
+    default: latest
+  crux:
+    description: A Crux for Linux already on the runner (the executable, or crux-linux-x64.tar.gz) instead of downloading one. For testing.
+    default: ''
+  github-token:
+    description: Used to open, update and close the issue. Needs issues write permission.
+    default: ${{ github.token }}
+
+outputs:
+  drifted:
+    description: true when production differs from its migrations, false when it matches.
+    value: ${{ steps.drift.outputs.drifted }}
+  issue:
+    description: The number of the issue opened or updated, when there is one.
+    value: ${{ steps.issue.outputs.number }}
+
+runs:
+  using: composite
+  steps:
+    - name: Get Crux
+      shell: bash
+      env:
+        CRUX_INPUT: ${{ inputs.crux }}
+        CRUX_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/crux-bin"
+        mkdir -p "$dir"
+        if [ -n "$CRUX_INPUT" ]; then
+          case "$CRUX_INPUT" in
+            *.tar.gz) tar -xzf "$CRUX_INPUT" -C "$dir" ;;
+            *) cp "$CRUX_INPUT" "$dir/Crux" ;;
+          esac
+        else
+          if [ "$CRUX_VERSION" = latest ]; then
+            base="https://github.com/ZEUSXXIV/crux-downloads/releases/latest/download"
+          else
+            base="https://github.com/ZEUSXXIV/crux-downloads/releases/download/v${CRUX_VERSION#v}"
+          fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/crux-linux-x64.tar.gz" "$base/crux-linux-x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/crux-linux-x64.tar.gz.sha256" "$base/crux-linux-x64.tar.gz.sha256"
+          # The download must be the release's own file.
+          (cd "$RUNNER_TEMP" && sha256sum -c crux-linux-x64.tar.gz.sha256)
+          tar -xzf "$RUNNER_TEMP/crux-linux-x64.tar.gz" -C "$dir"
+        fi
+        chmod +x "$dir/Crux"
+        echo "CRUX_BIN=$dir/Crux" >> "$GITHUB_ENV"
+        "$dir/Crux" --help > "$RUNNER_TEMP/crux-help.txt" 2>/dev/null || true
+        if ! grep -q -- 'crux drift' "$RUNNER_TEMP/crux-help.txt"; then
+          echo "::error title=Crux::The drift check needs Crux 0.10.0 or later."; exit 1
+        fi
+
+    - name: Compare production with the migrations
+      id: drift
+      shell: bash
+      env:
+        # Read by Crux itself, so the connection string is never on a command line.
+        CRUX_CONNECTION: ${{ inputs.connection }}
+        INPUT_PRODUCTION: ${{ inputs.production }}
+        INPUT_MIGRATIONS: ${{ inputs.migrations }}
+        INPUT_SNAPSHOT: ${{ inputs.snapshot }}
+      run: |
+        set +e
+        set -uo pipefail
+        args=(drift --no-github --no-history --out "$RUNNER_TEMP/crux-drift.md" --summary "$GITHUB_STEP_SUMMARY")
+        if [ -n "$INPUT_MIGRATIONS" ]; then args+=(--migrations "$INPUT_MIGRATIONS"); fi
+        if [ -z "$CRUX_CONNECTION" ]; then
+          unset CRUX_CONNECTION
+          production="${INPUT_PRODUCTION:-}"
+          if [ -z "$production" ] && [ -f crux-production.json ]; then production=crux-production.json; fi
+          if [ -z "$production" ]; then
+            echo "::error title=Crux::Give the drift check a connection (from a secret) or a production snapshot."; exit 1
+          fi
+          args+=(--production "$production")
+        fi
+        "$CRUX_BIN" "${args[@]}"
+        code=$?
+        case "$code" in
+          0) echo "drifted=false" >> "$GITHUB_OUTPUT" ;;
+          2) echo "drifted=true" >> "$GITHUB_OUTPUT" ;;
+          *) echo "::error title=Crux::Crux could not compare production with its migrations (exit $code). See the log above."; exit 1 ;;
+        esac
+        if [ "$INPUT_SNAPSHOT" = true ]; then
+          if [ -z "${CRUX_CONNECTION:-}" ]; then
+            echo "::warning title=Crux::A fresh snapshot needs the connection input."
+          else
+            mkdir -p "$RUNNER_TEMP/crux-snapshot"
+            "$CRUX_BIN" snapshot --out "$RUNNER_TEMP/crux-snapshot/crux-production.json" || echo "::warning title=Crux::The snapshot could not be taken; see the log above."
+          fi
+        fi
+        exit 0
+
+    - name: Keep the snapshot
+      if: inputs.snapshot == 'true' && inputs.connection != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: crux-production
+        path: ${{ runner.temp }}/crux-snapshot/crux-production.json
+        if-no-files-found: ignore
+
+    - name: Open, update or close the issue
+      id: issue
+      if: inputs.issue == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        DRIFTED: ${{ steps.drift.outputs.drifted }}
+        LABELS: ${{ inputs.issue-labels }}
+      run: |
+        set -uo pipefail
+        marker="<!-- crux-drift -->"
+        run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        existing=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --paginate \
+          --jq ".[] | select(.pull_request == null) | select(.body != null) | select(.body | startswith(\"$marker\")) | .number" 2>/dev/null | head -n 1)
+        if [ "$DRIFTED" != true ]; then
+          if [ -n "$existing" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$existing/comments" -f "body=Production matches its migrations again, as of [this run]($run). Closing." > /dev/null || true
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$existing" -f state=closed -f state_reason=completed > /dev/null \
+              || echo "::notice title=Crux::Could not close issue #$existing (it needs issues: write)."
+          fi
+          exit 0
+        fi
+        body="$RUNNER_TEMP/crux-drift-issue.md"
+        { echo "$marker"; cat "$RUNNER_TEMP/crux-drift.md"; echo; echo "<sub>Updated $(date -u '+%Y-%m-%d %H:%M') UTC · [run]($run). Crux closes this issue once production matches its migrations again.</sub>"; } > "$body"
+        if [ "$(wc -c < "$body")" -gt 60000 ]; then
+          { head -c 58000 "$body"; echo; echo; echo "_Cut short here. The whole report is in the [run's summary]($run)._"; } > "$body.cut" && mv "$body.cut" "$body"
+        fi
+        title="Production has drifted from its migrations"
+        if [ -n "$existing" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$existing" -F "body=@$body" > /dev/null \
+            || { echo "::error title=Crux::Could not update issue #$existing (it needs issues: write)."; exit 1; }
+          echo "number=$existing" >> "$GITHUB_OUTPUT"
+        else
+          args=(-X POST "repos/$GITHUB_REPOSITORY/issues" -f "title=$title" -F "body=@$body")
+          IFS=',' read -ra labels <<< "$LABELS"
+          for label in "${labels[@]}"; do
+            label="$(echo "$label" | xargs)"
+            if [ -n "$label" ]; then args+=(-f "labels[]=$label"); fi
+          done
+          number=$(gh api "${args[@]}" --jq .number) \
+            || { echo "::error title=Crux::Could not open an issue (it needs issues: write)."; exit 1; }
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Opened issue #$number."
+        fi
+
+    - name: Result
+      if: ${{ !cancelled() && inputs.fail == 'true' && steps.drift.outputs.drifted == 'true' }}
+      shell: bash
+      run: |
+        echo "::error title=Crux::Production has drifted from its migrations. See the issue or the run's summary."
+        exit 1

@@ -51,7 +51,8 @@ Besides the job's own check, which fails when any part fails, the pull request g
 
 - **Crux · migrations**: what reading the scripts and running them in the sandbox found;
 - **Crux · SQL Readiness**: when readiness is on;
-- **Crux · database tests**: when there are tests.
+- **Crux · database tests**: when there are tests;
+- **Crux · rehearsal**: when the new scripts were rehearsed on rows like production's.
 
 Each passes or fails on its own, with its part of the report as its summary, so you can require some (say the migrations and tests) and keep others advisory (readiness). One that only warns is shown as neutral, which still lets a required check pass. They come from the same run, so they cost no extra runner time. They need `checks: write`; without it, or on a pull request from a fork, only the job's check is there. `separate-checks: false` turns them off.
 
@@ -123,6 +124,50 @@ The comment gets a **Database tests** section with each failing test and what it
 
 To run the same tests on your own machine before pushing, `crux test --sandbox "<a SQL Server sign-in that may create databases>"`.
 
+## Production: what the change does there
+
+The check can also know production, without CI being given a way in. Take a **production snapshot** where production can be reached, with a login that may only read metadata, and commit it at the top of the repository:
+
+```bash
+crux snapshot --connection "Server=prod-sql;Database=Shop;User Id=crux_reader;Password=…" --out crux-production.json
+```
+
+It holds the structure, each table's rows and size, how often each index, table and column was read (from the index usage statistics and Query Store), and the quietest hours of the busiest tables. Never a row, never a query's text, never who ran a migration. The action finds `crux-production.json` by itself (or set `production`). With it, the check:
+
+- **warns when the change drops or renames what production still uses**: an index it read 3,400 times since the 2nd, a column applications still read;
+- **sizes each costly statement** against the table's rows, the server's edition and its quietest hours;
+- **rehearses each new script on made-up rows shaped like production's**, in a database of its own on the throwaway server: up to `rehearse-rows` rows a table (200,000 by default), a tenth first and then all of them, while reading and writing the same tables beside it. It finds scripts that fail only once there are rows (a unique index over duplicates, a foreign key over orphans), and how long a script blocks reads and writes, scaled up to production's size. These are warnings: the rows are made up, and a runner is slower than production.
+
+Rather read production directly? Pass `production-connection: ${{ secrets.CRUX_PRODUCTION }}` with a metadata-only login instead.
+
+## A nightly drift check
+
+`ZEUSXXIV/crux-action/drift@v1` compares production with the migrations on a schedule, and keeps one issue open while something was changed there by hand, updating it each night and closing it once production matches again:
+
+```yaml
+name: Crux drift check
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ZEUSXXIV/crux-action/drift@v1
+        with:
+          connection: ${{ secrets.CRUX_PRODUCTION }}
+          snapshot: true   # also keep a fresh crux-production.json as the run's artifact, to commit
+```
+
+Without a connection it compares the committed snapshot. Inputs: `connection`, `production`, `migrations`, `issue` (default `true`), `issue-labels`, `fail` (also fail the job, default `false`), `snapshot`, `version`. Outputs: `drifted` and `issue`. It needs Crux 0.10.0.
+
 ## Inputs
 
 | Input | Default | |
@@ -140,8 +185,12 @@ To run the same tests on your own machine before pushing, `crux test --sandbox "
 | `tests` | found automatically | The database tests folder; `none` for none. |
 | `tests-fail-on` | `new` | Fail on `new` failing tests (ones the change breaks, and new ones), `any` failing test, or `never`. |
 | `tsqlt-version` | `1.0.8083.3529` | The tSQLt release to download when tests use tSQLt and the repository has no copy; `none` never downloads it. |
-| `separate-checks` | `true` | Also show the migrations, SQL Readiness and the database tests as separate checks. Needs `checks: write`. |
-| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0. |
+| `production` | `crux-production.json` if there is one | A production snapshot made by `crux snapshot`; `none` for none. Needs Crux 0.10.0. |
+| `production-connection` | (empty) | Instead of a snapshot, production's connection string from a secret, with a metadata-only login. |
+| `rehearse` | `auto` | Rehearse the new scripts on rows like production's: `auto` when its sizes are known, `true`, or `false`. Needs Crux 0.10.0. |
+| `rehearse-rows` | `200000` | The most made-up rows in one table for the rehearsal. |
+| `separate-checks` | `true` | Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks. Needs `checks: write`. |
+| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0; production snapshots and rehearsals need 0.10.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 
 It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux container.
@@ -152,7 +201,8 @@ It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux cont
 - The SQL Server is created for the job, with a random password, and removed at its end. Your own databases are never touched.
 - Crux runs the scripts as a database user that SQL Server keeps inside the throwaway database, refuses scripts that try to reach outside it, and rolls every run back.
 - The only download besides Crux is tSQLt's release, and only when your tests use tSQLt and the repository has no copy of it; it is checked against a pinned SHA-256.
-- The only thing written to GitHub is the comment, with the token the job already has.
+- The only thing written to GitHub is the comment (and the separate checks), with the token the job already has. The drift check writes one issue.
+- Production is never connected to unless you pass `production-connection`; then Crux only reads the catalog, usage statistics, Query Store and the migration history table. The rehearsal's rows are made up, on the throwaway server.
 
 Pull requests from forks get a read-only token, so they get no comment; the report is still in the run's summary, and the check still passes or fails.
 
