@@ -31,7 +31,7 @@ on: pull_request
 permissions:
   contents: read
   pull-requests: write   # to comment on the pull request
-  checks: write          # to show the migrations, SQL Readiness and tests as separate checks
+  checks: write          # for the separate checks the action adds (see Separate checks)
 
 jobs:
   migrations:
@@ -47,14 +47,44 @@ To stop a breaking migration from being merged, make the **Crux / migrations** c
 
 ### Separate checks
 
-Besides the job's own check, which fails when any part fails, the pull request gets one check per part:
+To see each part as a check of its own, use Crux's reusable workflow instead of the action. One job does the work
+(one SQL Server, one sandbox) and shows as **migrations**. SQL Readiness, the database tests and the rehearsal each get
+a small job after it, which only reads its result and passes or fails, without checking out code or starting a server:
 
-- **Crux · migrations**: what reading the scripts and running them in the sandbox found;
-- **Crux · SQL Readiness**: when readiness is on;
-- **Crux · database tests**: when there are tests;
-- **Crux · rehearsal**: when the new scripts were rehearsed on rows like production's.
+```yaml
+name: Crux
+on: pull_request
 
-Each passes or fails on its own, with its part of the report as its summary, so you can require some (say the migrations and tests) and keep others advisory (readiness). One that only warns is shown as neutral, which still lets a required check pass. They come from the same run, so they cost no extra runner time. They need `checks: write`; without it, or on a pull request from a fork, only the job's check is there. `separate-checks: false` turns them off.
+permissions:
+  contents: read
+  pull-requests: write   # to comment on the pull request
+
+jobs:
+  crux:
+    uses: ZEUSXXIV/crux-action/.github/workflows/check.yml@v1
+    with:
+      migrations: db/migrations   # and any of the inputs below
+    secrets: inherit              # only to pass a CRUX_PRODUCTION secret as the production connection
+```
+
+The pull request then gets:
+
+- **crux / migrations**: what reading the scripts and running them in the sandbox found;
+- **crux / SQL Readiness**: when readiness is on;
+- **crux / database tests**: when there are tests;
+- **crux / rehearsal**: when the new scripts were rehearsed on rows like production's.
+
+Each passes or fails on its own, with its part of the report on its page, so branch protection can require some (say
+the migrations and tests) and leave others advisory (readiness). A part that only warns passes, with the warning shown
+on it. A part that did not run gets no check. The small jobs take a few seconds each and run side by side, so a pull
+request waits about 15 to 30 seconds longer. In a private repository GitHub bills each job as at least a minute, so that
+is up to 3 more minutes a run. Their runner can be changed with `report-runs-on`. The comment on the pull request still
+holds the whole report.
+
+With the action on its own (above), the same parts are added through GitHub's checks API instead, as **Crux ·
+migrations**, **Crux · SQL Readiness** and so on, at no extra cost. That needs `checks: write`. GitHub lists them on the
+pull request, but files them under the first workflow run of the commit, so they can be hard to find. `separate-checks:
+false` turns them off.
 
 ## SQL Readiness
 
@@ -189,7 +219,7 @@ Without a connection it compares the committed snapshot. Inputs: `connection`, `
 | `production-connection` | (empty) | Instead of a snapshot, production's connection string from a secret, with a metadata-only login. |
 | `rehearse` | `auto` | Rehearse the new scripts on rows like production's: `auto` when its sizes are known, `true`, or `false`. Needs Crux 0.10.0. |
 | `rehearse-rows` | `200000` | The most made-up rows in one table for the rehearsal. |
-| `separate-checks` | `true` | Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks. Needs `checks: write`. |
+| `separate-checks` | `true` | Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks, through the checks API. Needs `checks: write`. The reusable workflow sets it to `jobs`. |
 | `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0; production snapshots and rehearsals need 0.10.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 
