@@ -1,0 +1,133 @@
+# Crux's pull request check as a reusable workflow, so each part shows as a check of its own: one job does the work
+# (one SQL Server, one sandbox) and shows as "migrations"; SQL Readiness, the database tests and the rehearsal each get
+# a small job after it that only reads its result and passes or fails, without checking out code or starting a server.
+#
+#   jobs:
+#     crux:
+#       uses: ZEUSXXIV/crux-action/.github/workflows/check.yml@v1
+#       with:
+#         migrations: db/migrations
+#       secrets: inherit          # only for a CRUX_PRODUCTION secret, the production-connection input
+name: Crux
+
+on:
+  workflow_call:
+    inputs:
+      migrations: { type: string, default: '', description: The migrations folder. Found automatically when left empty. }
+      base: { type: string, default: '', description: The branch or commit the change is compared with. }
+      fail-on: { type: string, default: error, description: 'Fail the migrations check on error, warning or never.' }
+      comment: { type: string, default: 'true', description: Comment on the pull request with the whole report. }
+      sandbox: { type: string, default: 'true', description: Run the change's new scripts in a throwaway SQL Server. }
+      readiness: { type: string, default: 'true', description: Measure what the change does to SQL Readiness. }
+      readiness-fail-on-new: { type: string, default: never, description: 'Fail SQL Readiness on a new finding at critical, major or minor or worse.' }
+      readiness-max-drop: { type: string, default: '', description: Fail SQL Readiness when its score falls by more than this. }
+      readiness-min-score: { type: string, default: '', description: Fail SQL Readiness when its score after the change is below this. }
+      seed: { type: string, default: '', description: Seed data loaded into the sandbox. Found automatically; none for none. }
+      tests: { type: string, default: '', description: Database tests run before and after the change. Found automatically; none for none. }
+      tests-fail-on: { type: string, default: new, description: 'Fail the tests check on new failing tests, any, or never.' }
+      tsqlt-version: { type: string, default: 1.0.8083.3529, description: The tSQLt release to install when a test needs it. }
+      production: { type: string, default: '', description: 'A production snapshot made by crux snapshot. Found automatically (crux-production.json); none for none.' }
+      rehearse: { type: string, default: auto, description: 'Rehearse the new scripts on rows like production''s: auto, true or false.' }
+      rehearse-rows: { type: string, default: '200000', description: The most made-up rows in one table for the rehearsal. }
+      version: { type: string, default: latest, description: The Crux version to use. }
+      crux: { type: string, default: '', description: A Crux for Linux in the repository instead of downloading one. For testing. }
+      sql-server-image: { type: string, default: 'mcr.microsoft.com/mssql/server:2022-latest', description: The SQL Server container for the sandbox. }
+      action-ref: { type: string, default: v1, description: The version of the Crux action this workflow runs. Keep it with the workflow's own. }
+      report-runs-on: { type: string, default: ubuntu-latest, description: The runner for the small jobs that report SQL Readiness, the tests and the rehearsal. }
+    secrets:
+      CRUX_PRODUCTION:
+        required: false
+        description: A connection string for production with a login that may only read metadata, instead of a snapshot.
+    outputs:
+      result:
+        description: passed or failed, for the whole check.
+        value: ${{ jobs.migrations.outputs.result }}
+
+jobs:
+  migrations:
+    name: migrations
+    runs-on: ubuntu-latest
+    outputs:
+      result: ${{ steps.crux.outputs.result }}
+      parts: ${{ steps.parts.outputs.parts }}
+      readiness: ${{ steps.crux.outputs.readiness-check }}
+      tests: ${{ steps.crux.outputs.tests-check }}
+      rehearsal: ${{ steps.crux.outputs.rehearsal-check }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # A reusable workflow cannot name the action beside it, so it is fetched at the version asked for.
+      - name: Get the Crux action
+        uses: actions/checkout@v5
+        with:
+          repository: ZEUSXXIV/crux-action
+          ref: ${{ inputs.action-ref }}
+          path: .crux-action
+          persist-credentials: false
+      - name: Check the migrations
+        id: crux
+        uses: ./.crux-action
+        with:
+          migrations: ${{ inputs.migrations }}
+          base: ${{ inputs.base }}
+          fail-on: ${{ inputs.fail-on }}
+          comment: ${{ inputs.comment }}
+          sandbox: ${{ inputs.sandbox }}
+          readiness: ${{ inputs.readiness }}
+          readiness-fail-on-new: ${{ inputs.readiness-fail-on-new }}
+          readiness-max-drop: ${{ inputs.readiness-max-drop }}
+          readiness-min-score: ${{ inputs.readiness-min-score }}
+          seed: ${{ inputs.seed }}
+          tests: ${{ inputs.tests }}
+          tests-fail-on: ${{ inputs.tests-fail-on }}
+          tsqlt-version: ${{ inputs.tsqlt-version }}
+          production: ${{ inputs.production }}
+          production-connection: ${{ secrets.CRUX_PRODUCTION }}
+          rehearse: ${{ inputs.rehearse }}
+          rehearse-rows: ${{ inputs.rehearse-rows }}
+          separate-checks: jobs
+          version: ${{ inputs.version }}
+          crux: ${{ inputs.crux }}
+          sql-server-image: ${{ inputs.sql-server-image }}
+      - name: Parts with a check of their own
+        id: parts
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          READINESS: ${{ steps.crux.outputs.readiness-check }}
+          TESTS: ${{ steps.crux.outputs.tests-check }}
+          REHEARSAL: ${{ steps.crux.outputs.rehearsal-check }}
+        run: |
+          parts=()
+          if [ -n "$READINESS" ]; then parts+=('{"part":"readiness","name":"SQL Readiness"}'); fi
+          if [ -n "$TESTS" ]; then parts+=('{"part":"tests","name":"database tests"}'); fi
+          if [ -n "$REHEARSAL" ]; then parts+=('{"part":"rehearsal","name":"rehearsal"}'); fi
+          echo "parts=[$(IFS=,; echo "${parts[*]}")]" >> "$GITHUB_OUTPUT"
+
+  report:
+    name: ${{ matrix.name }}
+    needs: migrations
+    # Only the parts that ran: a change without tests gets no tests check.
+    if: ${{ !cancelled() && needs.migrations.outputs.parts != '' && needs.migrations.outputs.parts != '[]' }}
+    runs-on: ${{ inputs.report-runs-on }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.migrations.outputs.parts) }}
+    steps:
+      - name: Report
+        shell: bash
+        env:
+          PART: ${{ needs.migrations.outputs[matrix.part] }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          { jq -r .summary <<< "$PART"; echo; echo "<sub>From the migrations job of [this run]($RUN). The pull request's comment has the whole report.</sub>"; } >> "$GITHUB_STEP_SUMMARY"
+          title=$(jq -r .title <<< "$PART")
+          case "$(jq -r .conclusion <<< "$PART")" in
+            failure) echo "::error title=Crux::$title"; exit 1 ;;
+            neutral) echo "::warning title=Crux::$title" ;;
+            *) echo "$title" ;;
+          esac

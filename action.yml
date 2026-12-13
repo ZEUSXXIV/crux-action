@@ -58,7 +58,7 @@ inputs:
     description: The most made-up rows to put in one table for the rehearsal. Crux scales the time up to production's size from there. More rows give a better estimate and a longer run.
     default: '200000'
   separate-checks:
-    description: Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks on the pull request (Crux · migrations, Crux · SQL Readiness, Crux · database tests, Crux · rehearsal), each passing or failing on its own, so branch protection can require some and not others. They come from the same run, at no extra cost. Needs checks write permission; without it the job's own check is the only one.
+    description: Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks on the pull request (Crux · migrations, Crux · SQL Readiness, Crux · database tests, Crux · rehearsal), each passing or failing on its own, so branch protection can require some and not others. They come from the same run, at no extra cost. Needs checks write permission; without it the job's own check is the only one. GitHub files checks made this way under the first workflow run of the commit, so they can be hard to find. The reusable workflow (ZEUSXXIV/crux-action/.github/workflows/check.yml) shows each as a job of its own instead, and sets this to `jobs`, which gives each part's result as an output and fails this job only on the migrations.
     default: 'true'
   version:
     description: The Crux version to use, such as 0.5.3, or latest.
@@ -80,6 +80,18 @@ outputs:
   report:
     description: The path of the Markdown report.
     value: ${{ steps.check.outputs.report }}
+  migrations-check:
+    description: With separate-checks set to jobs, the migrations part as JSON (name, conclusion, title, summary).
+    value: ${{ steps.check.outputs.migrations-check }}
+  readiness-check:
+    description: With separate-checks set to jobs, the SQL Readiness part as JSON, or empty when it was not measured.
+    value: ${{ steps.check.outputs.readiness-check }}
+  tests-check:
+    description: With separate-checks set to jobs, the database tests part as JSON, or empty when there were none.
+    value: ${{ steps.check.outputs.tests-check }}
+  rehearsal-check:
+    description: With separate-checks set to jobs, the rehearsal part as JSON, or empty when nothing was rehearsed.
+    value: ${{ steps.check.outputs.rehearsal-check }}
 
 runs:
   using: composite
@@ -204,7 +216,7 @@ runs:
               --out "$RUNNER_TEMP/crux-check.md" --summary "$GITHUB_STEP_SUMMARY" --annotations github)
         if [ -n "$INPUT_MIGRATIONS" ]; then args+=(--migrations "$INPUT_MIGRATIONS"); fi
         # Each part's result, for Post separate checks (Crux 0.6.0 and later).
-        if [ "$INPUT_SEPARATE_CHECKS" = true ] && grep -q -- '--checks' "$CRUX_HELP"; then
+        if { [ "$INPUT_SEPARATE_CHECKS" = true ] || [ "$INPUT_SEPARATE_CHECKS" = jobs ]; } && grep -q -- '--checks' "$CRUX_HELP"; then
           args+=(--checks "$RUNNER_TEMP/crux-checks.json")
         fi
         if [ -n "${PR_NUMBER:-}" ]; then args+=(--label "pull request #$PR_NUMBER"); fi
@@ -256,6 +268,16 @@ runs:
         echo "report=$RUNNER_TEMP/crux-check.md" >> "$GITHUB_OUTPUT"
         echo "CRUX_EXIT=$code" >> "$GITHUB_ENV"
         if [ "$code" = 0 ]; then echo "result=passed" >> "$GITHUB_OUTPUT"; else echo "result=failed" >> "$GITHUB_OUTPUT"; fi
+        # For the reusable workflow's jobs: each part on its own, one line of JSON each (a summary is at most 60,000 characters).
+        checks="$RUNNER_TEMP/crux-checks.json"
+        if [ "$INPUT_SEPARATE_CHECKS" = jobs ] && [ -f "$checks" ]; then
+          for part in migrations readiness tests rehearsal; do
+            json=$(jq -c --arg p "$part" '.checks[] | select(.name == $p)' "$checks")
+            delimiter="crux_$(openssl rand -hex 8)"
+            { echo "$part-check<<$delimiter"; echo "$json"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+            if [ "$part" = migrations ] && [ -n "$json" ]; then echo "CRUX_MIGRATIONS=$(jq -r .conclusion <<< "$json")" >> "$GITHUB_ENV"; fi
+          done
+        fi
         exit 0
 
     - name: Comment on the pull request
@@ -327,8 +349,18 @@ runs:
     - name: Result
       if: ${{ !cancelled() }}
       shell: bash
+      env:
+        INPUT_SEPARATE_CHECKS: ${{ inputs.separate-checks }}
       run: |
         code="${CRUX_EXIT:-1}"
+        # As one of the reusable workflow's jobs, this one is the migrations: SQL Readiness, the tests and the rehearsal
+        # pass or fail in jobs of their own.
+        if [ "$INPUT_SEPARATE_CHECKS" = jobs ] && [ -n "${CRUX_MIGRATIONS:-}" ] && [ "$code" = 2 ]; then
+          if [ "$CRUX_MIGRATIONS" = failure ]; then
+            echo "::error title=Crux::Crux found problems in this change's migrations. See the comment or the run's summary."; exit 1
+          fi
+          echo "The migrations pass; SQL Readiness, the tests or the rehearsal have their own result."; exit 0
+        fi
         case "$code" in
           0) echo "Crux found nothing that stops this change." ;;
           2) echo "::error title=Crux::Crux found problems in this change's migrations. See the comment or the run's summary."; exit 1 ;;
