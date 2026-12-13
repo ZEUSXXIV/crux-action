@@ -28,7 +28,7 @@ inputs:
     description: Also take a fresh production snapshot through the connection and keep it as the run's artifact crux-production, to commit for the pull request check. Needs connection.
     default: 'false'
   version:
-    description: The Crux version to use, such as 0.10.0, or latest.
+    description: The Crux version to use, such as 0.11.0, or latest.
     default: latest
   crux:
     description: A Crux for Linux already on the runner (the executable, or crux-linux-x64.tar.gz) instead of downloading one. For testing.
@@ -78,7 +78,7 @@ runs:
         echo "CRUX_BIN=$dir/Crux" >> "$GITHUB_ENV"
         "$dir/Crux" --help > "$RUNNER_TEMP/crux-help.txt" 2>/dev/null || true
         if ! grep -q -- 'crux drift' "$RUNNER_TEMP/crux-help.txt"; then
-          echo "::error title=Crux::The drift check needs Crux 0.10.0 or later."; exit 1
+          echo "::error title=Crux::The drift check needs Crux 0.11.0 or later."; exit 1
         fi
 
     - name: Compare production with the migrations

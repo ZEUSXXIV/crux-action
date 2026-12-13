@@ -196,7 +196,7 @@ jobs:
           snapshot: true   # also keep a fresh crux-production.json as the run's artifact, to commit
 ```
 
-Without a connection it compares the committed snapshot. Inputs: `connection`, `production`, `migrations`, `issue` (default `true`), `issue-labels`, `fail` (also fail the job, default `false`), `snapshot`, `version`. Outputs: `drifted` and `issue`. It needs Crux 0.10.0.
+Without a connection it compares the committed snapshot. Inputs: `connection`, `production`, `migrations`, `issue` (default `true`), `issue-labels`, `fail` (also fail the job, default `false`), `snapshot`, `version`. Outputs: `drifted` and `issue`. It needs Crux 0.11.0.
 
 ## Inputs
 
@@ -215,12 +215,12 @@ Without a connection it compares the committed snapshot. Inputs: `connection`, `
 | `tests` | found automatically | The database tests folder; `none` for none. |
 | `tests-fail-on` | `new` | Fail on `new` failing tests (ones the change breaks, and new ones), `any` failing test, or `never`. |
 | `tsqlt-version` | `1.0.8083.3529` | The tSQLt release to download when tests use tSQLt and the repository has no copy; `none` never downloads it. |
-| `production` | `crux-production.json` if there is one | A production snapshot made by `crux snapshot`; `none` for none. Needs Crux 0.10.0. |
+| `production` | `crux-production.json` if there is one | A production snapshot made by `crux snapshot`; `none` for none. Needs Crux 0.11.0. |
 | `production-connection` | (empty) | Instead of a snapshot, production's connection string from a secret, with a metadata-only login. |
-| `rehearse` | `auto` | Rehearse the new scripts on rows like production's: `auto` when its sizes are known, `true`, or `false`. Needs Crux 0.10.0. |
+| `rehearse` | `auto` | Rehearse the new scripts on rows like production's: `auto` when its sizes are known, `true`, or `false`. Needs Crux 0.11.0. |
 | `rehearse-rows` | `200000` | The most made-up rows in one table for the rehearsal. |
 | `separate-checks` | `true` | Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks, through the checks API. Needs `checks: write`. The reusable workflow sets it to `jobs`. |
-| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0; production snapshots and rehearsals need 0.10.0. |
+| `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0; production snapshots and rehearsals need 0.11.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 
 It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux container.

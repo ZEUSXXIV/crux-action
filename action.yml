@@ -46,13 +46,13 @@ inputs:
     description: The tSQLt release to download and install in the sandbox when a test file makes a tSQLt test class and the repository carries no tSQLt.class.sql of its own. none to never download it.
     default: 1.0.8083.3529
   production:
-    description: A production snapshot made by `crux snapshot` (sizes, how tables, indexes and columns are used, quiet hours; never rows), committed to the repository. With it the check warns when the change drops or renames something production still reads, sizes what each statement costs, and rehearses the new scripts at production's size. Found automatically (crux-production.json at the top of the repository) when left empty; none for no snapshot. Needs Crux 0.10.0.
+    description: A production snapshot made by `crux snapshot` (sizes, how tables, indexes and columns are used, quiet hours; never rows), committed to the repository. With it the check warns when the change drops or renames something production still reads, sizes what each statement costs, and rehearses the new scripts at production's size. Found automatically (crux-production.json at the top of the repository) when left empty; none for no snapshot. Needs Crux 0.11.0.
     default: ''
   production-connection:
     description: Instead of a snapshot, a connection string for production (or a copy of it) with a login that may only read metadata, passed from a secret, such as secrets.CRUX_PRODUCTION. Crux reads the catalog and usage statistics through it, never rows.
     default: ''
   rehearse:
-    description: Rehearse each new script that touches a table already there on made-up rows shaped like production's, timing it and watching what it blocks, in a database of its own beside the sandbox. `auto` (the default) rehearses when production's sizes are known, from a snapshot or a connection; `true` always; `false` never. Needs the sandbox and Crux 0.10.0.
+    description: Rehearse each new script that touches a table already there on made-up rows shaped like production's, timing it and watching what it blocks, in a database of its own beside the sandbox. `auto` (the default) rehearses when production's sizes are known, from a snapshot or a connection; `true` always; `false` never. Needs the sandbox and Crux 0.11.0.
     default: auto
   rehearse-rows:
     description: The most made-up rows to put in one table for the rehearsal. Crux scales the time up to production's size from there. More rows give a better estimate and a longer run.
@@ -243,7 +243,7 @@ runs:
         elif [ -n "$INPUT_SEED$INPUT_TESTS" ] || [ "$INPUT_TESTS_FAIL_ON" != new ]; then
           echo "::notice title=Crux::Seed data and database tests need Crux 0.6.0 or later; this check runs without them."
         fi
-        # Production's facts (Crux 0.10.0 and later): a committed snapshot, or a metadata-only connection from a secret.
+        # Production's facts (Crux 0.11.0 and later): a committed snapshot, or a metadata-only connection from a secret.
         if grep -q -- '--production' "$CRUX_HELP"; then
           production="$INPUT_PRODUCTION"
           if [ -z "$production" ] && [ -f crux-production.json ]; then production=crux-production.json; fi
@@ -258,7 +258,7 @@ runs:
         else
           unset CRUX_CONNECTION
           if [ -n "$INPUT_PRODUCTION" ] && [ "$INPUT_PRODUCTION" != none ] || [ "$INPUT_REHEARSE" = true ]; then
-            echo "::notice title=Crux::A production snapshot and rehearsals need Crux 0.10.0 or later; this check runs without them."
+            echo "::notice title=Crux::A production snapshot and rehearsals need Crux 0.11.0 or later; this check runs without them."
           fi
         fi
         # A runner keeps nothing between jobs, so usage read through a connection is not saved.
