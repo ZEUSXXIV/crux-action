@@ -13,27 +13,27 @@ name: Crux
 on:
   workflow_call:
     inputs:
-      migrations: { type: string, default: '', description: The migrations folder. Found automatically when left empty. }
-      base: { type: string, default: '', description: The branch or commit the change is compared with. }
+      migrations: { type: string, default: '', description: 'The migrations folder. Found automatically when left empty.' }
+      base: { type: string, default: '', description: 'The branch or commit the change is compared with.' }
       fail-on: { type: string, default: error, description: 'Fail the migrations check on error, warning or never.' }
-      comment: { type: string, default: 'true', description: Comment on the pull request with the whole report. }
-      sandbox: { type: string, default: 'true', description: Run the change's new scripts in a throwaway SQL Server. }
-      readiness: { type: string, default: 'true', description: Measure what the change does to SQL Readiness. }
+      comment: { type: string, default: 'true', description: 'Comment on the pull request with the whole report.' }
+      sandbox: { type: string, default: 'true', description: 'Run the change''s new scripts in a throwaway SQL Server.' }
+      readiness: { type: string, default: 'true', description: 'Measure what the change does to SQL Readiness.' }
       readiness-fail-on-new: { type: string, default: never, description: 'Fail SQL Readiness on a new finding at critical, major or minor or worse.' }
-      readiness-max-drop: { type: string, default: '', description: Fail SQL Readiness when its score falls by more than this. }
-      readiness-min-score: { type: string, default: '', description: Fail SQL Readiness when its score after the change is below this. }
-      seed: { type: string, default: '', description: Seed data loaded into the sandbox. Found automatically; none for none. }
-      tests: { type: string, default: '', description: Database tests run before and after the change. Found automatically; none for none. }
+      readiness-max-drop: { type: string, default: '', description: 'Fail SQL Readiness when its score falls by more than this.' }
+      readiness-min-score: { type: string, default: '', description: 'Fail SQL Readiness when its score after the change is below this.' }
+      seed: { type: string, default: '', description: 'Seed data loaded into the sandbox. Found automatically; none for none.' }
+      tests: { type: string, default: '', description: 'Database tests run before and after the change. Found automatically; none for none.' }
       tests-fail-on: { type: string, default: new, description: 'Fail the tests check on new failing tests, any, or never.' }
-      tsqlt-version: { type: string, default: 1.0.8083.3529, description: The tSQLt release to install when a test needs it. }
+      tsqlt-version: { type: string, default: 1.0.8083.3529, description: 'The tSQLt release to install when a test needs it.' }
       production: { type: string, default: '', description: 'A production snapshot made by crux snapshot. Found automatically (crux-production.json); none for none.' }
       rehearse: { type: string, default: auto, description: 'Rehearse the new scripts on rows like production''s: auto, true or false.' }
-      rehearse-rows: { type: string, default: '200000', description: The most made-up rows in one table for the rehearsal. }
-      version: { type: string, default: latest, description: The Crux version to use. }
-      crux: { type: string, default: '', description: A Crux for Linux in the repository instead of downloading one. For testing. }
-      sql-server-image: { type: string, default: 'mcr.microsoft.com/mssql/server:2022-latest', description: The SQL Server container for the sandbox. }
-      action-ref: { type: string, default: v1, description: The version of the Crux action this workflow runs. Keep it with the workflow's own. }
-      report-runs-on: { type: string, default: ubuntu-latest, description: The runner for the small jobs that report SQL Readiness, the tests and the rehearsal. }
+      rehearse-rows: { type: string, default: '200000', description: 'The most made-up rows in one table for the rehearsal.' }
+      version: { type: string, default: latest, description: 'The Crux version to use.' }
+      crux: { type: string, default: '', description: 'A Crux for Linux in the repository instead of downloading one. For testing.' }
+      sql-server-image: { type: string, default: 'mcr.microsoft.com/mssql/server:2022-latest', description: 'The SQL Server container for the sandbox.' }
+      action-ref: { type: string, default: v1, description: 'The version of the Crux action this workflow runs. Keep it with the workflow''s own.' }
+      report-runs-on: { type: string, default: ubuntu-latest, description: 'The runner for the small jobs that report SQL Readiness, the tests and the rehearsal.' }
     secrets:
       CRUX_PRODUCTION:
         required: false
