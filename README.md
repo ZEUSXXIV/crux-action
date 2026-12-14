@@ -18,6 +18,8 @@ It reports:
 
 Findings also appear beside the lines of the pull request's diff, and in the run's summary.
 
+On **Azure Repos**, the same check runs in Azure Pipelines: see [azure-pipelines](azure-pipelines/README.md).
+
 It is built on [Crux](https://github.com/ZEUSXXIV/crux-downloads), which explains why every table and column in a database exists, from its migrations, commits and pull requests.
 
 ## Use it
