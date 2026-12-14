@@ -193,7 +193,10 @@ steps:
       if [ -n "${SYSTEM_PULLREQUEST_PULLREQUESTID:-}" ] || [[ "${BUILD_SOURCEBRANCH:-}" =~ ^refs/pull/[0-9]+/merge$ ]]; then
         if [ -n "${SYSTEM_PULLREQUEST_TARGETBRANCH:-}" ]; then
           target="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
-          git fetch --quiet origin "+refs/heads/$target:refs/remotes/origin/$target" || true
+          # The checkout has fetched every branch; fetched again only if not, which needs persistCredentials on it.
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/$target" > /dev/null; then
+            git fetch --quiet origin "+refs/heads/$target:refs/remotes/origin/$target" 2> /dev/null || true
+          fi
         fi
         if [ "$PARAM_COMMENT" = True ]; then args+=(--comment); fi
       elif [ -z "$base" ]; then
