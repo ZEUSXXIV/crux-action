@@ -1,0 +1,258 @@
+# Crux migration check for Azure Pipelines: runs a pull request's SQL Server migrations in a throwaway database and
+# comments on the pull request with what they break, before they are merged. The Azure Pipelines version of the
+# GitHub Action in this repository (action.yml).
+#
+# Use it as a steps template, from a copy in your repository or from this one (see azure-pipelines/README.md):
+#
+#   pool:
+#     vmImage: ubuntu-latest
+#   steps:
+#     - template: crux-check.yml
+#       parameters:
+#         migrations: db/migrations
+#
+# Run it for pull requests with a Build validation branch policy on the target branch. The project's build service
+# needs "Contribute to pull requests" on the repository to comment and set the statuses (crux/migrations,
+# crux/readiness, crux/tests) that a Status check policy can require. It needs a Linux agent with Docker for the
+# sandbox, such as Microsoft's ubuntu-latest.
+
+parameters:
+  - name: migrations
+    displayName: The migrations folder, relative to the repository. Several can be separated with semicolons. Found automatically when empty.
+    type: string
+    default: ''
+  - name: base
+    displayName: The branch or commit the change is compared with. Defaults to the pull request's target branch, or the previous commit otherwise.
+    type: string
+    default: ''
+  - name: failOn
+    displayName: Fail the run on error, warning, or never.
+    type: string
+    default: error
+    values: [error, warning, never]
+  - name: comment
+    displayName: Comment on the pull request with the report, updating the same thread on each run, and set its statuses.
+    type: boolean
+    default: true
+  - name: sandbox
+    displayName: Run the change's new scripts in a throwaway SQL Server, not just read them. False for a read-only check.
+    type: boolean
+    default: true
+  - name: readiness
+    displayName: Measure what the change does to SQL Readiness (how ready the schema is for text-to-SQL). Needs the sandbox.
+    type: boolean
+    default: true
+  - name: readinessFailOnNew
+    displayName: Fail on a new SQL Readiness finding at critical, major or minor or worse; never only reports.
+    type: string
+    default: never
+    values: [never, critical, major, minor]
+  - name: readinessMaxDrop
+    displayName: Fail when the SQL Readiness score falls by more than this many points. Empty for no limit.
+    type: string
+    default: ''
+  - name: readinessMinScore
+    displayName: Fail when the SQL Readiness score after the change is below this (0-100). Empty for no floor.
+    type: string
+    default: ''
+  - name: seed
+    displayName: Seed data, a folder of .sql files of rows loaded into the sandbox. Found automatically when empty; none for none.
+    type: string
+    default: ''
+  - name: tests
+    displayName: Database tests, a folder of .sql files that pass when they return no rows. Found automatically when empty; none for none.
+    type: string
+    default: ''
+  - name: testsFailOn
+    displayName: Fail on new failing tests, any failing test, or never.
+    type: string
+    default: new
+    values: [new, any, never]
+  - name: tsqltVersion
+    displayName: The tSQLt release to install when a test file makes a tSQLt test class and the repository has no tSQLt.class.sql. none to never download it.
+    type: string
+    default: 1.0.8083.3529
+  - name: production
+    displayName: A production snapshot made by crux snapshot, committed to the repository. Found automatically (crux-production.json) when empty; none for none.
+    type: string
+    default: ''
+  - name: rehearse
+    displayName: Rehearse new scripts on made-up rows shaped like production's - auto (when production's sizes are known), true or false.
+    type: string
+    default: auto
+    values: [auto, 'true', 'false']
+  - name: rehearseRows
+    displayName: The most made-up rows to put in one table for the rehearsal.
+    type: string
+    default: '200000'
+  - name: version
+    displayName: The Crux version to use, such as 0.13.0, or latest.
+    type: string
+    default: latest
+  - name: crux
+    displayName: A Crux for Linux already on the agent (the executable, or crux-linux-x64.tar.gz) instead of downloading one. For testing.
+    type: string
+    default: ''
+  - name: sqlServerImage
+    displayName: The SQL Server container to run the sandbox in.
+    type: string
+    default: mcr.microsoft.com/mssql/server:2022-latest
+  - name: checkout
+    displayName: Check out the repository with its whole history first. False when the pipeline checks it out itself (with fetchDepth 0).
+    type: boolean
+    default: true
+
+steps:
+  - ${{ if eq(parameters.checkout, true) }}:
+      - checkout: self
+        # The check reads both sides from git, back to where the branch started.
+        fetchDepth: 0
+        displayName: Check out the repository
+
+  - bash: |
+      set -euo pipefail
+      dir="$AGENT_TEMPDIRECTORY/crux-bin"
+      mkdir -p "$dir"
+      if [ -n "$CRUX_INPUT" ]; then
+        case "$CRUX_INPUT" in
+          *.tar.gz) tar -xzf "$CRUX_INPUT" -C "$dir" ;;
+          *) cp "$CRUX_INPUT" "$dir/Crux" ;;
+        esac
+      else
+        if [ "$CRUX_VERSION" = latest ]; then
+          base="https://github.com/ZEUSXXIV/crux-downloads/releases/latest/download"
+        else
+          base="https://github.com/ZEUSXXIV/crux-downloads/releases/download/v${CRUX_VERSION#v}"
+        fi
+        curl -fsSL --retry 3 -o "$AGENT_TEMPDIRECTORY/crux-linux-x64.tar.gz" "$base/crux-linux-x64.tar.gz"
+        curl -fsSL --retry 3 -o "$AGENT_TEMPDIRECTORY/crux-linux-x64.tar.gz.sha256" "$base/crux-linux-x64.tar.gz.sha256"
+        # The download must be the release's own file.
+        (cd "$AGENT_TEMPDIRECTORY" && sha256sum -c crux-linux-x64.tar.gz.sha256)
+        tar -xzf "$AGENT_TEMPDIRECTORY/crux-linux-x64.tar.gz" -C "$dir"
+      fi
+      chmod +x "$dir/Crux"
+      "$dir/Crux" --help > "$AGENT_TEMPDIRECTORY/crux-help.txt" 2>/dev/null || true
+      if ! grep -q -- '--comment' "$AGENT_TEMPDIRECTORY/crux-help.txt"; then
+        echo "##vso[task.logissue type=error]Crux for Azure Pipelines needs Crux 0.13.0 or later."; exit 1
+      fi
+      echo "##vso[task.setvariable variable=CRUX_BIN]$dir/Crux"
+    displayName: Get Crux
+    env:
+      CRUX_INPUT: ${{ parameters.crux }}
+      CRUX_VERSION: ${{ parameters.version }}
+
+  - ${{ if eq(parameters.sandbox, true) }}:
+      - bash: |
+          set -euo pipefail
+          # A server that lives only for this job. The password is made here, never stored, and hidden from the log.
+          password="Crux-$(openssl rand -hex 12)-a1A"
+          echo "##vso[task.setsecret]$password"
+          docker run -d --name crux-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$password" -p 1433:1433 "$SQL_IMAGE" > /dev/null
+          for i in $(seq 1 90); do
+            if docker logs crux-sql 2>&1 | grep -q "SQL Server is now ready for client connections"; then break; fi
+            if [ "$i" = 90 ]; then echo "##vso[task.logissue type=error]SQL Server did not start in time."; docker logs crux-sql | tail -20; exit 1; fi
+            sleep 2
+          done
+          # Ready for connections is logged a moment before the server's own databases have started.
+          sleep 5
+          echo "##vso[task.setvariable variable=CRUX_SANDBOX_CONNECTION;issecret=true]Server=localhost,1433;User Id=sa;Password=$password;TrustServerCertificate=true;Initial Catalog=crux_sandbox_ci;Connect Timeout=30"
+        displayName: Start a throwaway SQL Server
+        env:
+          SQL_IMAGE: ${{ parameters.sqlServerImage }}
+
+  - ${{ if and(eq(parameters.sandbox, true), ne(parameters.tests, 'none'), ne(parameters.tsqltVersion, 'none')) }}:
+      - bash: |
+          set -euo pipefail
+          # Only when a test file makes a tSQLt test class and the repository has no copy of tSQLt for Crux to find.
+          if ! git grep -qiE 'tsqlt[[:space:]]*\.[[:space:]]*newtestclass' -- '*.sql' 2>/dev/null; then exit 0; fi
+          if git ls-files | grep -qi '\(^\|/\)tsqlt\.class\.sql$'; then echo "Using the repository's own tSQLt."; exit 0; fi
+          # Each release pinned by the SHA-256 of its zip; the download must match it.
+          case "${TSQLT_VERSION#V}" in
+            1.0.8083.3529) sha=af841f357dd9189f8b197c34c5014fe0dbabd3be34b024ed46967dafe13d4f50 ;;
+            *) echo "##vso[task.logissue type=error]tSQLt $TSQLT_VERSION is not one this template knows the hash of. Use 1.0.8083.3529, or commit tSQLt's tSQLt.class.sql and PrepareServer.sql to the repository."; exit 1 ;;
+          esac
+          zip="$AGENT_TEMPDIRECTORY/tsqlt.zip"
+          curl -fsSL --retry 3 -o "$zip" "https://tsqlt.org/wp-content/uploads/dlm_uploads/2015/07/tSQLt_V${TSQLT_VERSION#V}.zip"
+          echo "$sha  $zip" | sha256sum -c -
+          # The zip's paths use backslashes, which unzip warns about with exit code 1.
+          unzip -o -q "$zip" -d "$AGENT_TEMPDIRECTORY/tsqlt" || [ $? -eq 1 ]
+          test -f "$AGENT_TEMPDIRECTORY/tsqlt/tSQLt.class.sql"
+          echo "##vso[task.setvariable variable=CRUX_TSQLT]$AGENT_TEMPDIRECTORY/tsqlt"
+        displayName: Get tSQLt
+        env:
+          TSQLT_VERSION: ${{ parameters.tsqltVersion }}
+
+  - bash: |
+      set +e
+      set -uo pipefail
+      if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --unshallow || true; fi
+      args=(check --repo . --fail-on "$PARAM_FAIL_ON" --out "$AGENT_TEMPDIRECTORY/crux-check.md" --summary "$AGENT_TEMPDIRECTORY/Crux.md")
+      # For a pull request Crux finds the pull request, its target branch and its name in the run's variables, or in the
+      # branch it builds (refs/pull/N/merge) when the run was queued by hand.
+      base="$PARAM_BASE"
+      if [ -n "${SYSTEM_PULLREQUEST_PULLREQUESTID:-}" ] || [[ "${BUILD_SOURCEBRANCH:-}" =~ ^refs/pull/[0-9]+/merge$ ]]; then
+        if [ -n "${SYSTEM_PULLREQUEST_TARGETBRANCH:-}" ]; then
+          target="${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}"
+          # The checkout has fetched every branch; fetched again only if not, which needs persistCredentials on it.
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/$target" > /dev/null; then
+            git fetch --quiet origin "+refs/heads/$target:refs/remotes/origin/$target" 2> /dev/null || true
+          fi
+        fi
+        if [ "$PARAM_COMMENT" = True ]; then args+=(--comment); fi
+      elif [ -z "$base" ]; then
+        base="HEAD^"
+      fi
+      if [ -n "$base" ]; then args+=(--base "$base"); fi
+      if [ -n "$PARAM_MIGRATIONS" ]; then args+=(--migrations "$PARAM_MIGRATIONS"); fi
+      if [ "$PARAM_SANDBOX" = True ]; then
+        export CRUX_SANDBOX="$CRUX_SANDBOX_CONNECTION"
+        if [ "$PARAM_READINESS" = True ]; then
+          args+=(--readiness)
+          if [ "$PARAM_READINESS_FAIL_ON_NEW" != never ]; then args+=(--readiness-fail-on-new "$PARAM_READINESS_FAIL_ON_NEW"); fi
+          if [ -n "$PARAM_READINESS_MAX_DROP" ]; then args+=(--readiness-max-drop "$PARAM_READINESS_MAX_DROP"); fi
+          if [ -n "$PARAM_READINESS_MIN_SCORE" ]; then args+=(--readiness-min-score "$PARAM_READINESS_MIN_SCORE"); fi
+        fi
+        if [ -n "$PARAM_SEED" ]; then args+=(--seed "$PARAM_SEED"); fi
+        if [ -n "$PARAM_TESTS" ]; then args+=(--tests "$PARAM_TESTS"); fi
+        args+=(--tests-fail-on "$PARAM_TESTS_FAIL_ON" --rehearse "$PARAM_REHEARSE" --rehearse-rows "$PARAM_REHEARSE_ROWS")
+        if [ -n "${CRUX_TSQLT:-}" ]; then args+=(--tsqlt "$CRUX_TSQLT"); fi
+      fi
+      production="$PARAM_PRODUCTION"
+      if [ -z "$production" ] && [ -f crux-production.json ]; then production=crux-production.json; fi
+      if [ -n "$production" ] && [ "$production" != none ]; then
+        if [ -f "$production" ]; then args+=(--production "$production")
+        else echo "##vso[task.logissue type=warning]There is no production snapshot at $production. Make one with crux snapshot, or leave the production parameter empty."; fi
+      fi
+      "$CRUX_BIN" "${args[@]}"
+      code=$?
+      case "$code" in
+        0) ;;
+        2) echo "##vso[task.logissue type=error]Crux found problems in this change's migrations. See the pull request's comment or the run's Crux tab."; exit 1 ;;
+        *) echo "##vso[task.logissue type=error]Crux could not check this change (exit code $code)."; exit 1 ;;
+      esac
+    displayName: Check the migrations
+    # Not INPUT_*: the agent keeps those names for its tasks' own inputs, and the script would not see them.
+    env:
+      # The job's token, for the comment and the statuses. Its build service needs Contribute to pull requests.
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      CRUX_SANDBOX_CONNECTION: $(CRUX_SANDBOX_CONNECTION)
+      PARAM_MIGRATIONS: ${{ parameters.migrations }}
+      PARAM_BASE: ${{ parameters.base }}
+      PARAM_FAIL_ON: ${{ parameters.failOn }}
+      PARAM_COMMENT: ${{ parameters.comment }}
+      PARAM_SANDBOX: ${{ parameters.sandbox }}
+      PARAM_READINESS: ${{ parameters.readiness }}
+      PARAM_READINESS_FAIL_ON_NEW: ${{ parameters.readinessFailOnNew }}
+      PARAM_READINESS_MAX_DROP: ${{ parameters.readinessMaxDrop }}
+      PARAM_READINESS_MIN_SCORE: ${{ parameters.readinessMinScore }}
+      PARAM_SEED: ${{ parameters.seed }}
+      PARAM_TESTS: ${{ parameters.tests }}
+      PARAM_TESTS_FAIL_ON: ${{ parameters.testsFailOn }}
+      PARAM_PRODUCTION: ${{ parameters.production }}
+      PARAM_REHEARSE: ${{ parameters.rehearse }}
+      PARAM_REHEARSE_ROWS: ${{ parameters.rehearseRows }}
+
+  - ${{ if eq(parameters.sandbox, true) }}:
+      - bash: docker rm -f crux-sql > /dev/null 2>&1 || true
+        displayName: Stop the SQL Server
+        condition: always()
