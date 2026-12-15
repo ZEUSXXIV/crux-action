@@ -47,6 +47,21 @@ run's summary.
    `main`): add a **Build validation** policy with this pipeline. To make merging wait for it, set the policy to
    Required, or add a **Status check** policy for `crux/migrations`.
 
+## Serial key
+
+**From 1 January 2027 Crux needs a serial key**, and the check fails without one. From 2 December 2026 a run without a
+key shows a warning. Add the key before then:
+
+1. Open the pipeline in Azure DevOps and choose **Edit**, then **Variables**, then **New variable**.
+2. Name it `CRUX_LICENSE`, paste the key, and tick **Keep this value secret**.
+
+Nothing changes in your YAML: the template passes the variable to Crux. A variable group works too, if the pipeline uses
+it (`variables: [group: your-group]`). On a self-hosted agent, a `CRUX_LICENSE` environment variable set on the machine is
+used when the pipeline has no variable of that name.
+
+If you copied `crux-check.yml` into your repository before it read `CRUX_LICENSE`, **copy it again**: an older copy does not
+pass the key on.
+
 ## Parameters
 
 | Parameter | Default | What it does |
@@ -77,3 +92,5 @@ run's summary.
   used.
 - The SQL Server is created for the job, with a random password that is hidden from the log, and removed at its end.
 - The only things written to Azure DevOps are the comment and the statuses, with the job's own token.
+- The serial key is given to Crux as an environment variable and never printed. Crux checks it on the agent, without
+  sending it anywhere.

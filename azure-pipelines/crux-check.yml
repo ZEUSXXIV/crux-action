@@ -15,6 +15,9 @@
 # needs "Contribute to pull requests" on the repository to comment and set the statuses (crux/migrations,
 # crux/readiness, crux/tests) that a Status check policy can require. It needs a Linux agent with Docker for the
 # sandbox, such as Microsoft's ubuntu-latest.
+#
+# From 1 January 2027 Crux needs a serial key: add it to the pipeline as a secret variable named CRUX_LICENSE. This
+# template passes it to Crux.
 
 parameters:
   - name: migrations
@@ -186,6 +189,13 @@ steps:
       set +e
       set -uo pipefail
       if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --unshallow || true; fi
+      # Crux reads its serial key from CRUX_LICENSE. When the pipeline has no such variable, Azure passes the variable's
+      # name in $ and brackets instead, which would count as a bad key; a key never starts with $. Never write that name
+      # in brackets in this script, even in a comment: Azure would put the key itself there.
+      case "${PARAM_LICENSE//[[:space:]]/}" in
+        ''|'$'*) ;;
+        *) export CRUX_LICENSE="$PARAM_LICENSE" ;;
+      esac
       args=(check --repo . --fail-on "$PARAM_FAIL_ON" --out "$AGENT_TEMPDIRECTORY/crux-check.md" --summary "$AGENT_TEMPDIRECTORY/Crux.md")
       # For a pull request Crux finds the pull request, its target branch and its name in the run's variables, or in the
       # branch it builds (refs/pull/N/merge) when the run was queued by hand.
@@ -236,6 +246,9 @@ steps:
       # The job's token, for the comment and the statuses. Its build service needs Contribute to pull requests.
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       CRUX_SANDBOX_CONNECTION: $(CRUX_SANDBOX_CONNECTION)
+      # Crux's serial key, a secret variable of the pipeline. Not mapped to CRUX_LICENSE itself, which would hide a key
+      # set on a self-hosted agent when the pipeline has none.
+      PARAM_LICENSE: $(CRUX_LICENSE)
       PARAM_MIGRATIONS: ${{ parameters.migrations }}
       PARAM_BASE: ${{ parameters.base }}
       PARAM_FAIL_ON: ${{ parameters.failOn }}
