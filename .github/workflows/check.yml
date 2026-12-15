@@ -29,6 +29,7 @@ on:
       production: { type: string, default: '', description: 'A production snapshot made by crux snapshot. Found automatically (crux-production.json); none for none.' }
       rehearse: { type: string, default: auto, description: 'Rehearse the new scripts on rows like production''s: auto, true or false.' }
       rehearse-rows: { type: string, default: '200000', description: 'The most made-up rows in one table for the rehearsal.' }
+      app-code: { type: string, default: 'false', description: 'Also read the C# for calls the change breaks (preview): true or false.' }
       version: { type: string, default: latest, description: 'The Crux version to use.' }
       crux: { type: string, default: '', description: 'A Crux for Linux in the repository instead of downloading one. For testing.' }
       sql-server-image: { type: string, default: 'mcr.microsoft.com/mssql/server:2022-latest', description: 'The SQL Server container for the sandbox.' }
@@ -86,6 +87,7 @@ jobs:
           production-connection: ${{ secrets.CRUX_PRODUCTION }}
           rehearse: ${{ inputs.rehearse }}
           rehearse-rows: ${{ inputs.rehearse-rows }}
+          app-code: ${{ inputs.app-code }}
           separate-checks: jobs
           version: ${{ inputs.version }}
           crux: ${{ inputs.crux }}

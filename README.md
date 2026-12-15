@@ -221,6 +221,7 @@ Without a connection it compares the committed snapshot. Inputs: `connection`, `
 | `production-connection` | (empty) | Instead of a snapshot, production's connection string from a secret, with a metadata-only login. |
 | `rehearse` | `auto` | Rehearse the new scripts on rows like production's: `auto` when its sizes are known, `true`, or `false`. Needs Crux 0.11.0. |
 | `rehearse-rows` | `200000` | The most made-up rows in one table for the rehearsal. |
+| `app-code` | `false` | Preview. Also read the repository's C# for calls the change breaks: a procedure it drops or renames, a parameter it removes or now needs, and SQL naming a dropped table or column. Each is an error at the C# line. SQL Server only; needs Crux 0.14.0. |
 | `separate-checks` | `true` | Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks, through the checks API. Needs `checks: write`. The reusable workflow sets it to `jobs`. |
 | `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0; production snapshots and rehearsals need 0.11.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
@@ -230,6 +231,7 @@ It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux cont
 ## What it reads and writes
 
 - Everything happens on your runner. Your code and scripts are not sent anywhere else, and no model or AI service is used.
+- Your application's C# is read only with `app-code: true`, as syntax: nothing is built or run. The comment then names C# files and lines.
 - The SQL Server is created for the job, with a random password, and removed at its end. Your own databases are never touched.
 - Crux runs the scripts as a database user that SQL Server keeps inside the throwaway database, refuses scripts that try to reach outside it, and rolls every run back.
 - The only download besides Crux is tSQLt's release, and only when your tests use tSQLt and the repository has no copy of it; it is checked against a pinned SHA-256.
