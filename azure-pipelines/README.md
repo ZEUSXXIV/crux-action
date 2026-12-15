@@ -80,6 +80,7 @@ pass the key on.
 | `testsFailOn` | `new` | Fail on `new` failing tests, `any`, or `never`. |
 | `tsqltVersion` | `1.0.8083.3529` | The tSQLt release to install when tests use tSQLt and the repository has none. |
 | `production` | `crux-production.json` if there | A production snapshot made by `crux snapshot`; `none` for none. |
+| `compare` | `auto` | Preview. Run the views and read-only procedures the change reaches before it and after it, and warn where one the change does not edit gives different results. `off` turns it off. Never an error. |
 | `rehearse` | `auto` | Rehearse new scripts on made-up rows shaped like production's. |
 | `rehearseRows` | `200000` | The most made-up rows in one table for the rehearsal. |
 | `appCode` | `false` | Preview. Also read the repository's C# for calls the change breaks, each an error at its C# line. SQL Server only; needs Crux 0.15.0. |

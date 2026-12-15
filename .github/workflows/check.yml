@@ -29,6 +29,7 @@ on:
       tests-fail-on: { type: string, default: new, description: 'Fail the tests check on new failing tests, any, or never.' }
       tsqlt-version: { type: string, default: 1.0.8083.3529, description: 'The tSQLt release to install when a test needs it.' }
       production: { type: string, default: '', description: 'A production snapshot made by crux snapshot. Found automatically (crux-production.json); none for none.' }
+      compare: { type: string, default: auto, description: 'Warn where a view or procedure the change does not edit gives different results after it (preview): auto or off.' }
       rehearse: { type: string, default: auto, description: 'Rehearse the new scripts on rows like production''s: auto, true or false.' }
       rehearse-rows: { type: string, default: '200000', description: 'The most made-up rows in one table for the rehearsal.' }
       app-code: { type: string, default: 'false', description: 'Also read the C# for calls the change breaks (preview): true or false.' }
@@ -90,6 +91,7 @@ jobs:
           tsqlt-version: ${{ inputs.tsqlt-version }}
           production: ${{ inputs.production }}
           production-connection: ${{ secrets.CRUX_PRODUCTION }}
+          compare: ${{ inputs.compare }}
           rehearse: ${{ inputs.rehearse }}
           rehearse-rows: ${{ inputs.rehearse-rows }}
           app-code: ${{ inputs.app-code }}

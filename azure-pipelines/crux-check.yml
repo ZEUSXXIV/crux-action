@@ -79,6 +79,11 @@ parameters:
     displayName: A production snapshot made by crux snapshot, committed to the repository. Found automatically (crux-production.json) when empty; none for none.
     type: string
     default: ''
+  - name: compare
+    displayName: Run the views and read-only procedures the change reaches before it and after it, and warn where one it does not edit gives different results (preview) - auto or off.
+    type: string
+    default: auto
+    values: [auto, 'off']
   - name: rehearse
     displayName: Rehearse new scripts on made-up rows shaped like production's - auto (when production's sizes are known), true or false.
     type: string
@@ -229,6 +234,8 @@ steps:
         if [ -n "$PARAM_SEED" ]; then args+=(--seed "$PARAM_SEED"); fi
         if [ -n "$PARAM_TESTS" ]; then args+=(--tests "$PARAM_TESTS"); fi
         args+=(--tests-fail-on "$PARAM_TESTS_FAIL_ON" --rehearse "$PARAM_REHEARSE" --rehearse-rows "$PARAM_REHEARSE_ROWS")
+        # Passed on only to a Crux that has it; older ones run without it.
+        if grep -q -- '--compare' "$AGENT_TEMPDIRECTORY/crux-help.txt"; then args+=(--compare "$PARAM_COMPARE"); fi
         if [ -n "${CRUX_TSQLT:-}" ]; then args+=(--tsqlt "$CRUX_TSQLT"); fi
       fi
       if [ "$PARAM_APP_CODE" = True ]; then
@@ -270,6 +277,7 @@ steps:
       PARAM_TESTS: ${{ parameters.tests }}
       PARAM_TESTS_FAIL_ON: ${{ parameters.testsFailOn }}
       PARAM_PRODUCTION: ${{ parameters.production }}
+      PARAM_COMPARE: ${{ parameters.compare }}
       PARAM_REHEARSE: ${{ parameters.rehearse }}
       PARAM_REHEARSE_ROWS: ${{ parameters.rehearseRows }}
       PARAM_APP_CODE: ${{ parameters.appCode }}
