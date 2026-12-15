@@ -250,6 +250,7 @@ Without a connection it compares the committed snapshot. Inputs: `connection`, `
 | `tsqlt-version` | `1.0.8083.3529` | The tSQLt release to download when tests use tSQLt and the repository has no copy; `none` never downloads it. |
 | `production` | `crux-production.json` if there is one | A production snapshot made by `crux snapshot`; `none` for none. Needs Crux 0.11.0. |
 | `production-connection` | (empty) | Instead of a snapshot, production's connection string from a secret, with a metadata-only login. |
+| `compare` | `auto` | Preview. Run the views and read-only procedures the change reaches before it and after it, on the same rows in the sandbox (your seed data, or rows Crux makes up), and warn where one the change does not edit gives different results. `off` turns it off. Never an error. SQL Server only; a Crux without it runs the check without it. |
 | `rehearse` | `auto` | Rehearse the new scripts on rows like production's: `auto` when its sizes are known, `true`, or `false`. Needs Crux 0.11.0. |
 | `rehearse-rows` | `200000` | The most made-up rows in one table for the rehearsal. |
 | `app-code` | `false` | Preview. Also read the repository's C# for calls the change breaks: a procedure it drops or renames, a parameter it removes or now needs, and SQL naming a dropped table or column. Each is an error at the C# line. SQL Server only; needs Crux 0.15.0. |

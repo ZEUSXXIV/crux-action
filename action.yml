@@ -51,6 +51,9 @@ inputs:
   production-connection:
     description: Instead of a snapshot, a connection string for production (or a copy of it) with a login that may only read metadata, passed from a secret, such as secrets.CRUX_PRODUCTION. Crux reads the catalog and usage statistics through it, never rows.
     default: ''
+  compare:
+    description: Run the views and read-only procedures the change reaches before it and after it, on the same rows in the sandbox, and warn where one the change does not edit gives different results (preview). Uses your seed data, or rows Crux makes up in a copy of the sandbox. `auto` (the default) or `off`. Never an error, so it fails the check only with fail-on set to warning. Needs the sandbox and a Crux that has it; older ones run without it.
+    default: auto
   rehearse:
     description: Rehearse each new script that touches a table already there on made-up rows shaped like production's, timing it and watching what it blocks, in a database of its own beside the sandbox. `auto` (the default) rehearses when production's sizes are known, from a snapshot or a connection; `true` always; `false` never. Needs the sandbox and Crux 0.11.0.
     default: auto
@@ -198,6 +201,7 @@ runs:
         INPUT_READINESS_MIN_SCORE: ${{ inputs.readiness-min-score }}
         INPUT_SEPARATE_CHECKS: ${{ inputs.separate-checks }}
         INPUT_PRODUCTION: ${{ inputs.production }}
+        INPUT_COMPARE: ${{ inputs.compare }}
         INPUT_REHEARSE: ${{ inputs.rehearse }}
         INPUT_REHEARSE_ROWS: ${{ inputs.rehearse-rows }}
         INPUT_APP_CODE: ${{ inputs.app-code }}
@@ -251,6 +255,8 @@ runs:
         elif [ -n "$INPUT_SEED$INPUT_TESTS" ] || [ "$INPUT_TESTS_FAIL_ON" != new ]; then
           echo "::notice title=Crux::Seed data and database tests need Crux 0.6.0 or later; this check runs without them."
         fi
+        # What the change does to results: on by itself with the sandbox in a Crux that has it, so only passed on to it.
+        if [ "$INPUT_SANDBOX" = true ] && [ -n "$INPUT_COMPARE" ] && grep -q -- '--compare' "$CRUX_HELP"; then args+=(--compare "$INPUT_COMPARE"); fi
         # The repository's C# (Crux 0.15.0 and later), only when asked for.
         if [ "$INPUT_APP_CODE" = true ]; then
           if grep -q -- '--app-code' "$CRUX_HELP"; then args+=(--app-code)
