@@ -7,7 +7,9 @@
 #       uses: ZEUSXXIV/crux-action/.github/workflows/check.yml@v1
 #       with:
 #         migrations: db/migrations
-#       secrets: inherit          # only for a CRUX_PRODUCTION secret, the production-connection input
+#       secrets:
+#         CRUX_LICENSE: ${{ secrets.CRUX_LICENSE }}         # Crux's serial key, needed from 1 January 2027
+#         CRUX_PRODUCTION: ${{ secrets.CRUX_PRODUCTION }}   # only for the production-connection input
 name: Crux
 
 on:
@@ -38,6 +40,9 @@ on:
       CRUX_PRODUCTION:
         required: false
         description: A connection string for production with a login that may only read metadata, instead of a snapshot.
+      CRUX_LICENSE:
+        required: false
+        description: Crux's serial key, which Crux needs from 1 January 2027. A caller's env does not reach this workflow, so it is passed as a secret.
     outputs:
       result:
         description: passed or failed, for the whole check.
@@ -90,6 +95,7 @@ jobs:
           version: ${{ inputs.version }}
           crux: ${{ inputs.crux }}
           sql-server-image: ${{ inputs.sql-server-image }}
+          license: ${{ secrets.CRUX_LICENSE }}
       - name: Parts with a check of their own
         id: parts
         if: ${{ !cancelled() }}
