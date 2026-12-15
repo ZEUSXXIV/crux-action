@@ -88,6 +88,10 @@ parameters:
     displayName: The most made-up rows to put in one table for the rehearsal.
     type: string
     default: '200000'
+  - name: appCode
+    displayName: Also read the repository's C# for calls the change breaks (preview, SQL Server; Crux 0.15.0). Off unless true.
+    type: boolean
+    default: false
   - name: version
     displayName: The Crux version to use, such as 0.13.0, or latest.
     type: string
@@ -227,6 +231,10 @@ steps:
         args+=(--tests-fail-on "$PARAM_TESTS_FAIL_ON" --rehearse "$PARAM_REHEARSE" --rehearse-rows "$PARAM_REHEARSE_ROWS")
         if [ -n "${CRUX_TSQLT:-}" ]; then args+=(--tsqlt "$CRUX_TSQLT"); fi
       fi
+      if [ "$PARAM_APP_CODE" = True ]; then
+        if grep -q -- '--app-code' "$AGENT_TEMPDIRECTORY/crux-help.txt"; then args+=(--app-code)
+        else echo "##vso[task.logissue type=warning]Reading application code needs Crux 0.15.0 or later; this check runs without it."; fi
+      fi
       production="$PARAM_PRODUCTION"
       if [ -z "$production" ] && [ -f crux-production.json ]; then production=crux-production.json; fi
       if [ -n "$production" ] && [ "$production" != none ]; then
@@ -264,6 +272,7 @@ steps:
       PARAM_PRODUCTION: ${{ parameters.production }}
       PARAM_REHEARSE: ${{ parameters.rehearse }}
       PARAM_REHEARSE_ROWS: ${{ parameters.rehearseRows }}
+      PARAM_APP_CODE: ${{ parameters.appCode }}
 
   - ${{ if eq(parameters.sandbox, true) }}:
       - bash: docker rm -f crux-sql > /dev/null 2>&1 || true
