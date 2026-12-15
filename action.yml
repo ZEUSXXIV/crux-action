@@ -72,6 +72,9 @@ inputs:
   sql-server-image:
     description: The SQL Server container to run the sandbox in.
     default: mcr.microsoft.com/mssql/server:2022-latest
+  license:
+    description: Crux's serial key, from a secret, such as secrets.CRUX_LICENSE. Crux needs one from 1 January 2027. When left empty, a CRUX_LICENSE environment variable is used if there is one.
+    default: ''
   github-token:
     description: Used to comment on the pull request. Needs pull-requests write permission.
     default: ${{ github.token }}
@@ -202,6 +205,7 @@ runs:
         CRUX_CONNECTION: ${{ inputs.production-connection }}
         EVENT_BEFORE: ${{ github.event.before }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        INPUT_LICENSE: ${{ inputs.license }}
       run: |
         # GitHub runs this with bash -e; Crux's exit code (2 when it finds problems) is kept and acted on in the last step,
         # after the comment, so it must not stop this one.
@@ -272,6 +276,9 @@ runs:
         fi
         # A runner keeps nothing between jobs, so usage read through a connection is not saved.
         if [ -z "${CRUX_CONNECTION:-}" ]; then unset CRUX_CONNECTION; else args+=(--no-history); fi
+        # Crux reads its serial key from CRUX_LICENSE. With no license input, one already set on the step, the job or the
+        # runner is left as it is.
+        if [ -n "${INPUT_LICENSE//[[:space:]]/}" ]; then export CRUX_LICENSE="$INPUT_LICENSE"; fi
         "$CRUX_BIN" "${args[@]}"
         code=$?
         echo "report=$RUNNER_TEMP/crux-check.md" >> "$GITHUB_OUTPUT"

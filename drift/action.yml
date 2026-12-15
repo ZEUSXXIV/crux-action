@@ -33,6 +33,9 @@ inputs:
   crux:
     description: A Crux for Linux already on the runner (the executable, or crux-linux-x64.tar.gz) instead of downloading one. For testing.
     default: ''
+  license:
+    description: Crux's serial key, from a secret, such as secrets.CRUX_LICENSE. Crux needs one from 1 January 2027. When left empty, a CRUX_LICENSE environment variable is used if there is one.
+    default: ''
   github-token:
     description: Used to open, update and close the issue. Needs issues write permission.
     default: ${{ github.token }}
@@ -90,6 +93,7 @@ runs:
         INPUT_PRODUCTION: ${{ inputs.production }}
         INPUT_MIGRATIONS: ${{ inputs.migrations }}
         INPUT_SNAPSHOT: ${{ inputs.snapshot }}
+        INPUT_LICENSE: ${{ inputs.license }}
       run: |
         set +e
         set -uo pipefail
@@ -104,6 +108,9 @@ runs:
           fi
           args+=(--production "$production")
         fi
+        # Crux reads its serial key from CRUX_LICENSE. With no license input, one already set on the step, the job or the
+        # runner is left as it is.
+        if [ -n "${INPUT_LICENSE//[[:space:]]/}" ]; then export CRUX_LICENSE="$INPUT_LICENSE"; fi
         "$CRUX_BIN" "${args[@]}"
         code=$?
         case "$code" in
