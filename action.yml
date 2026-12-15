@@ -58,7 +58,7 @@ inputs:
     description: The most made-up rows to put in one table for the rehearsal. Crux scales the time up to production's size from there. More rows give a better estimate and a longer run.
     default: '200000'
   app-code:
-    description: Also read the repository's C# for calls the change breaks (preview, SQL Server) - a procedure it drops or renames, a parameter it removes or now needs, sent by name or as a whole object, and SQL in a C# string naming a dropped table or column - each an error at the C# line. Syntax only; nothing is built or run. Off unless set to true. Needs Crux 0.14.0.
+    description: Also read the repository's C# for calls the change breaks (preview, SQL Server) - a procedure it drops or renames, a parameter it removes or now needs, sent by name or as a whole object, and SQL in a C# string naming a dropped table or column - each an error at the C# line. Syntax only; nothing is built or run. Off unless set to true. Needs Crux 0.15.0.
     default: 'false'
   separate-checks:
     description: Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks on the pull request (Crux · migrations, Crux · SQL Readiness, Crux · database tests, Crux · rehearsal), each passing or failing on its own, so branch protection can require some and not others. They come from the same run, at no extra cost. Needs checks write permission; without it the job's own check is the only one. GitHub files checks made this way under the first workflow run of the commit, so they can be hard to find. The reusable workflow (ZEUSXXIV/crux-action/.github/workflows/check.yml) shows each as a job of its own instead, and sets this to `jobs`, which gives each part's result as an output and fails this job only on the migrations.
@@ -251,10 +251,10 @@ runs:
         elif [ -n "$INPUT_SEED$INPUT_TESTS" ] || [ "$INPUT_TESTS_FAIL_ON" != new ]; then
           echo "::notice title=Crux::Seed data and database tests need Crux 0.6.0 or later; this check runs without them."
         fi
-        # The repository's C# (Crux 0.14.0 and later), only when asked for.
+        # The repository's C# (Crux 0.15.0 and later), only when asked for.
         if [ "$INPUT_APP_CODE" = true ]; then
           if grep -q -- '--app-code' "$CRUX_HELP"; then args+=(--app-code)
-          else echo "::notice title=Crux::Reading application code needs Crux 0.14.0 or later; this check runs without it."; fi
+          else echo "::notice title=Crux::Reading application code needs Crux 0.15.0 or later; this check runs without it."; fi
         fi
         # Production's facts (Crux 0.11.0 and later): a committed snapshot, or a metadata-only connection from a secret.
         if grep -q -- '--production' "$CRUX_HELP"; then

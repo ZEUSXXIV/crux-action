@@ -82,7 +82,7 @@ pass the key on.
 | `production` | `crux-production.json` if there | A production snapshot made by `crux snapshot`; `none` for none. |
 | `rehearse` | `auto` | Rehearse new scripts on made-up rows shaped like production's. |
 | `rehearseRows` | `200000` | The most made-up rows in one table for the rehearsal. |
-| `appCode` | `false` | Preview. Also read the repository's C# for calls the change breaks, each an error at its C# line. SQL Server only; needs Crux 0.14.0. |
+| `appCode` | `false` | Preview. Also read the repository's C# for calls the change breaks, each an error at its C# line. SQL Server only; needs Crux 0.15.0. |
 | `version` | `latest` | The Crux version to download. Needs 0.13.0 or later. |
 | `sqlServerImage` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
 | `checkout` | `true` | Check out the repository with its whole history first. |

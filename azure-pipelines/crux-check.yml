@@ -89,7 +89,7 @@ parameters:
     type: string
     default: '200000'
   - name: appCode
-    displayName: Also read the repository's C# for calls the change breaks (preview, SQL Server; Crux 0.14.0). Off unless true.
+    displayName: Also read the repository's C# for calls the change breaks (preview, SQL Server; Crux 0.15.0). Off unless true.
     type: boolean
     default: false
   - name: version
@@ -233,7 +233,7 @@ steps:
       fi
       if [ "$PARAM_APP_CODE" = True ]; then
         if grep -q -- '--app-code' "$AGENT_TEMPDIRECTORY/crux-help.txt"; then args+=(--app-code)
-        else echo "##vso[task.logissue type=warning]Reading application code needs Crux 0.14.0 or later; this check runs without it."; fi
+        else echo "##vso[task.logissue type=warning]Reading application code needs Crux 0.15.0 or later; this check runs without it."; fi
       fi
       production="$PARAM_PRODUCTION"
       if [ -z "$production" ] && [ -f crux-production.json ]; then production=crux-production.json; fi
