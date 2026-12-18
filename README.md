@@ -44,14 +44,14 @@ jobs:
           fetch-depth: 0     # the check reads both sides from git, back to where the branch started
       - uses: ZEUSXXIV/crux-action@v1
         with:
-          license: ${{ secrets.CRUX_LICENSE }}   # needed from 1 January 2027 (see Serial key)
+          license: ${{ secrets.CRUX_LICENSE }}   # needed from 1 April 2027 (see Serial key)
 ```
 
 To stop a breaking migration from being merged, make the **Crux / migrations** check required in the branch's protection rules.
 
 ### Serial key
 
-**From 1 January 2027 Crux needs a serial key**, and the check fails without one. From 2 December 2026 a run without a
+**From 1 April 2027 Crux needs a serial key**, and the check fails without one. From 2 March 2027 a run without a
 key shows a warning. Add the key before then:
 
 1. In the repository, open **Settings**, **Secrets and variables**, **Actions**, and add a repository secret named
@@ -68,7 +68,7 @@ Without `license`, the action uses a `CRUX_LICENSE` environment variable if the 
 reusable workflow cannot see your workflow's `env`, so it needs the secret.
 
 GitHub does not give secrets to pull requests from **forks**, and gives **Dependabot's** only the secrets added under
-**Secrets and variables**, **Dependabot**. So from 1 January 2027 the check fails on a fork's pull request, unless it is
+**Secrets and variables**, **Dependabot**. So from 1 April 2027 the check fails on a fork's pull request, unless it is
 a private repository whose Actions settings send secrets to fork pull requests. For Dependabot, add the key there as well.
 
 ### Separate checks
@@ -91,7 +91,7 @@ jobs:
     with:
       migrations: db/migrations   # and any of the inputs below
     secrets:
-      CRUX_LICENSE: ${{ secrets.CRUX_LICENSE }}         # Crux's serial key, needed from 1 January 2027
+      CRUX_LICENSE: ${{ secrets.CRUX_LICENSE }}         # Crux's serial key, needed from 1 April 2027
       CRUX_PRODUCTION: ${{ secrets.CRUX_PRODUCTION }}   # only to use it as the production connection
 ```
 
@@ -226,7 +226,7 @@ jobs:
         with:
           connection: ${{ secrets.CRUX_PRODUCTION }}
           snapshot: true   # also keep a fresh crux-production.json as the run's artifact, to commit
-          license: ${{ secrets.CRUX_LICENSE }}   # Crux's serial key, needed from 1 January 2027
+          license: ${{ secrets.CRUX_LICENSE }}   # Crux's serial key, needed from 1 April 2027
 ```
 
 Without a connection it compares the committed snapshot. Inputs: `connection`, `production`, `migrations`, `issue` (default `true`), `issue-labels`, `fail` (also fail the job, default `false`), `snapshot`, `version`, `license`. Outputs: `drifted` and `issue`. It needs Crux 0.11.0.
@@ -257,7 +257,7 @@ Without a connection it compares the committed snapshot. Inputs: `connection`, `
 | `separate-checks` | `true` | Also show the migrations, SQL Readiness, the database tests and the rehearsal as separate checks, through the checks API. Needs `checks: write`. The reusable workflow sets it to `jobs`. |
 | `version` | `latest` | The Crux version to use, such as `0.5.7`. SQL Readiness needs 0.5.7 or later; seed data and tests need 0.6.0; production snapshots and rehearsals need 0.11.0. |
 | `sql-server-image` | `mcr.microsoft.com/mssql/server:2022-latest` | The SQL Server container. |
-| `license` | the `CRUX_LICENSE` environment variable, if set | Crux's [serial key](#serial-key), from a secret. Needed from 1 January 2027. |
+| `license` | the `CRUX_LICENSE` environment variable, if set | Crux's [serial key](#serial-key), from a secret. Needed from 1 April 2027. |
 
 It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux container.
 
@@ -272,7 +272,7 @@ It needs a Linux runner (`ubuntu-latest`), since SQL Server runs in a Linux cont
 - Production is never connected to unless you pass `production-connection`; then Crux only reads the catalog, usage statistics, Query Store and the migration history table. The rehearsal's rows are made up, on the throwaway server.
 - The serial key is given to Crux as an environment variable and never printed. Crux checks it on the runner, without sending it anywhere.
 
-Pull requests from forks get a read-only token, so they get no comment; the report is still in the run's summary, and the check still passes or fails. From 1 January 2027 it fails for them without a [serial key](#serial-key), which GitHub does not give to forks.
+Pull requests from forks get a read-only token, so they get no comment; the report is still in the run's summary, and the check still passes or fails. From 1 April 2027 it fails for them without a [serial key](#serial-key), which GitHub does not give to forks.
 
 ## Supported
 
@@ -281,4 +281,4 @@ SQL Server migrations in the common layouts: Flyway (`V1__name.sql`, with placeh
 ## License
 
 The files in this repository are under the MIT license. Crux itself, which the action downloads from its releases, is
-proprietary and free to use until the end of 2026; from 1 January 2027 it needs a [serial key](#serial-key). It is under the [Crux End-User Licence Agreement](https://github.com/ZEUSXXIV/crux-downloads/blob/main/EULA.md).
+proprietary and free to use until the end of March 2027; from 1 April 2027 it needs a [serial key](#serial-key). It is under the [Crux End-User Licence Agreement](https://github.com/ZEUSXXIV/crux-downloads/blob/main/EULA.md).

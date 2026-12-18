@@ -34,7 +34,7 @@ inputs:
     description: A Crux for Linux already on the runner (the executable, or crux-linux-x64.tar.gz) instead of downloading one. For testing.
     default: ''
   license:
-    description: Crux's serial key, from a secret, such as secrets.CRUX_LICENSE. Crux needs one from 1 January 2027. When left empty, a CRUX_LICENSE environment variable is used if there is one.
+    description: Crux's serial key, from a secret, such as secrets.CRUX_LICENSE. Crux needs one from 1 April 2027. When left empty, a CRUX_LICENSE environment variable is used if there is one.
     default: ''
   github-token:
     description: Used to open, update and close the issue. Needs issues write permission.

@@ -16,7 +16,7 @@
 # crux/readiness, crux/tests) that a Status check policy can require. It needs a Linux agent with Docker for the
 # sandbox, such as Microsoft's ubuntu-latest.
 #
-# From 1 January 2027 Crux needs a serial key: add it to the pipeline as a secret variable named CRUX_LICENSE. This
+# From 1 April 2027 Crux needs a serial key: add it to the pipeline as a secret variable named CRUX_LICENSE. This
 # template passes it to Crux.
 
 parameters:

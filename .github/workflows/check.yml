@@ -8,7 +8,7 @@
 #       with:
 #         migrations: db/migrations
 #       secrets:
-#         CRUX_LICENSE: ${{ secrets.CRUX_LICENSE }}         # Crux's serial key, needed from 1 January 2027
+#         CRUX_LICENSE: ${{ secrets.CRUX_LICENSE }}         # Crux's serial key, needed from 1 April 2027
 #         CRUX_PRODUCTION: ${{ secrets.CRUX_PRODUCTION }}   # only for the production-connection input
 name: Crux
 
@@ -44,7 +44,7 @@ on:
         description: A connection string for production with a login that may only read metadata, instead of a snapshot.
       CRUX_LICENSE:
         required: false
-        description: Crux's serial key, which Crux needs from 1 January 2027. A caller's env does not reach this workflow, so it is passed as a secret.
+        description: Crux's serial key, which Crux needs from 1 April 2027. A caller's env does not reach this workflow, so it is passed as a secret.
     outputs:
       result:
         description: passed or failed, for the whole check.

@@ -76,7 +76,7 @@ inputs:
     description: The SQL Server container to run the sandbox in.
     default: mcr.microsoft.com/mssql/server:2022-latest
   license:
-    description: Crux's serial key, from a secret, such as secrets.CRUX_LICENSE. Crux needs one from 1 January 2027. When left empty, a CRUX_LICENSE environment variable is used if there is one.
+    description: Crux's serial key, from a secret, such as secrets.CRUX_LICENSE. Crux needs one from 1 April 2027. When left empty, a CRUX_LICENSE environment variable is used if there is one.
     default: ''
   github-token:
     description: Used to comment on the pull request. Needs pull-requests write permission.
