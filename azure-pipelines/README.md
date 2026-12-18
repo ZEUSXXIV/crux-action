@@ -49,7 +49,7 @@ run's summary.
 
 ## Serial key
 
-**From 1 January 2027 Crux needs a serial key**, and the check fails without one. From 2 December 2026 a run without a
+**From 1 April 2027 Crux needs a serial key**, and the check fails without one. From 2 March 2027 a run without a
 key shows a warning. Add the key before then:
 
 1. Open the pipeline in Azure DevOps and choose **Edit**, then **Variables**, then **New variable**.
